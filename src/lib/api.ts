@@ -1,3 +1,5 @@
+import { getToken } from "@/lib/auth-client";
+
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 type QueryValue = string | number | boolean | null | undefined;
@@ -13,11 +15,6 @@ export class ApiError extends Error {
     this.status = status;
     this.data = data;
   }
-}
-
-// TODO(manual): replace with real BetterAuth/session token retrieval.
-export async function getToken(): Promise<string | null> {
-  return null;
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
