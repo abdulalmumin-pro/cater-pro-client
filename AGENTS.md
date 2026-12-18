@@ -1,3 +1,30 @@
+# CaterPro Client
+
+## Current repository state
+
+- This is a Next.js App Router scaffold; most files under `src/` (routes under `src/app/**`, components, hooks, `src/lib/*`, `src/types/index.ts`) are **0-byte placeholders**. They exist to define the intended structure and do not yet compile/export anything.
+- Root `tailwind.config.ts`, `components.json`, `.env.example`, and `.env.local` are also empty placeholders. `.env*` is gitignored.
+
+## Commands
+
+- Dev server: `npm run dev` (http://localhost:3000)
+- Lint: `npm run lint` (ESLint 10 flat config, `eslint-config-next`)
+- Production build: `npm run build`, then `npm start`
+- Typecheck: `npx next typegen && npx tsc --noEmit`. Plain `npx tsc --noEmit` fails on generated globals such as `LayoutProps` until Next has generated route types under `.next/types`.
+- There is no test runner or test script configured.
+
+## Toolchain and structure
+
+- Next.js `16.5.3`, React `19.3.1`, TypeScript strict mode, path alias `@/*` → `src/*`.
+- `next.config.ts` enables `cacheComponents`, `partialPrefetching`, `reactCompiler`, and `experimental.agentFeedback`. Do not remove these flags casually; `cacheComponents` in particular restricts how dynamic data and Suspense are used.
+- Styling is Tailwind CSS v4 through the `@tailwindcss/turbopack` loader rule in `next.config.ts`; `src/app/globals.css` uses `@import "tailwindcss"`. There is no active JS Tailwind config.
+- Intended layout: public pages (`/`, `/about`, `/contact`, `/packages`, `/login`, `/register`, `/payment/*`), role dashboards under `src/app/dashboard/{admin,manager,customer}`, auth catch-all API route at `src/app/api/auth/[...all]/route.ts`, and domain components under `src/components/{home,layout,packages,dashboard,shared,ai}`. Put new code in these established locations rather than inventing parallel structures.
+
+## Next.js 16 source of truth
+
+- Installed Next.js differs from older App Router conventions; consult `node_modules/next/dist/docs/` before writing routing, config, or data-fetching code.
+- Keep the auto-managed `nextjs-agent-*` blocks below intact and commit this `AGENTS.md` with related changes, as required by the installed Next.js CLI.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
