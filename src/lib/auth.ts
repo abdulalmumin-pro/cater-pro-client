@@ -6,6 +6,7 @@ import { MongoClient } from "mongodb";
 const client = new MongoClient(process.env.MONGODB_URI!);
 const db = client.db(process.env.MONGODB_DB);
 
+// Register this redirect URI in Google Cloud Console: {BETTER_AUTH_URL}/api/auth/callback/google
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
   emailAndPassword: {
