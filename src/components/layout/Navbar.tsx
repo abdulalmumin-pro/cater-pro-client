@@ -154,10 +154,17 @@ export function Navbar() {
   async function handleSignOut() {
     closeMenus();
     try {
-      await signOut();
+      const { error } = await signOut();
+      if (error) {
+        throw new Error(error.message || "Unable to sign out. Please try again.");
+      }
       toast.success("Signed out successfully.");
-    } catch {
-      toast.error("Unable to sign out. Please try again.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to sign out. Please try again.",
+      );
     }
   }
 

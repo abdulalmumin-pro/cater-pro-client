@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,6 +48,7 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
+  const router = useRouter();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const {
     register,
@@ -64,6 +66,8 @@ export default function LoginPage() {
     try {
       await signInWithEmail(values);
       toast.success("Signed in successfully.");
+      router.replace("/");
+      router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -76,8 +80,7 @@ export default function LoginPage() {
   async function handleGoogleSignIn() {
     setIsGoogleLoading(true);
     try {
-      await signInWithGoogle();
-      toast.success("Signed in with Google successfully.");
+      await signInWithGoogle("/");
     } catch (error) {
       toast.error(
         error instanceof Error

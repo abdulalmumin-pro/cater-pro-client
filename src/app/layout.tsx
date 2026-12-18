@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { DM_Sans, Fraunces } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
@@ -34,7 +36,9 @@ export default function RootLayout({
       className={`${dmSans.variable} ${fraunces.variable} h-full`}
     >
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground antialiased">
+        <Navbar />
         {children}
+        <Footer />
         <Toaster position="top-right" richColors closeButton />
       </body>
     </html>

@@ -34,20 +34,87 @@ export interface SignUpWithEmailInput {
   image?: string;
 }
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+  role?: string | null;
+}
+
+function getAuthErrorMessage(
+  error: { message?: string } | null | undefined,
+  fallback: string,
+) {
+  const message = error?.message?.trim();
+  return message || fallback;
+}
+
 export async function signInWithEmail(
   input: SignInWithEmailInput,
-): Promise<void> {
-  void input;
-  // TODO(manual): call authClient.signIn.email(...) and handle the session redirect.
+): Promise<AuthUser> {
+  const { data, error } = await authClient.signIn.email({
+    email: input.email.trim(),
+    password: input.password,
+  });
+
+  if (error) {
+    throw new Error(
+      getAuthErrorMessage(error, "Unable to sign in. Please try again."),
+    );
+  }
+
+  if (!data?.user) {
+    throw new Error("Signed in, but your account details could not be loaded.");
+  }
+
+  return data.user;
 }
 
 export async function signUpWithEmail(
   input: SignUpWithEmailInput,
-): Promise<void> {
-  void input;
-  // TODO(manual): call authClient.signUp.email(...) without sending a role field.
+): Promise<AuthUser> {
+  const { data, error } = await authClient.signUp.email({
+    name: input.name.trim(),
+    email: input.email.trim(),
+    password: input.password,
+    ...(input.image ? { image: input.image } : {}),
+  });
+
+  if (error) {
+    throw new Error(
+      getAuthErrorMessage(
+        error,
+        "Unable to create your account. Please try again.",
+      ),
+    );
+  }
+
+  if (!data?.user) {
+    throw new Error(
+      "Account created, but your account details could not be loaded.",
+    );
+  }
+
+  return data.user;
 }
 
-export async function signInWithGoogle(): Promise<void> {
-  // TODO(manual): call authClient.signIn.social({ provider: "google", ... }).
+export async function signInWithGoogle(callbackURL = "/"): Promise<void> {
+  const { data, error } = await authClient.signIn.social({
+    provider: "google",
+    callbackURL,
+  });
+
+  if (error) {
+    throw new Error(
+      getAuthErrorMessage(
+        error,
+        "Unable to continue with Google. Please try again.",
+      ),
+    );
+  }
+
+  if (!data?.url) {
+    throw new Error("Unable to start Google sign-in. Please try again.");
+  }
 }
