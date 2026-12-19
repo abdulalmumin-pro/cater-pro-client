@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { ChatWidget } from "@/components/ai/ChatWidget";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 
@@ -19,6 +20,7 @@ export function SiteChrome({ children }: { children: ReactNode }) {
       <Navbar />
       {children}
       <Footer />
+      <ChatWidget />
     </>
   );
 }

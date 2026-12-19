@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { UserRound } from "lucide-react";
-import { DashboardPagePlaceholder } from "@/components/dashboard/DashboardPagePlaceholder";
+import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
+import { ProfileView } from "@/components/dashboard/ProfileView";
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -10,17 +10,13 @@ export const instant = false;
 
 export default function CustomerProfilePage() {
   return (
-    <DashboardPagePlaceholder
-      role="customer"
-      title="Profile"
-      description="Manage your personal details, contact preferences, and account security."
-      icon={UserRound}
-      plannedFeatures={[
-        "Personal information form",
-        "Profile photo upload",
-        "Password and security settings",
-        "Notification preferences",
-      ]}
-    />
+    <div className="space-y-6">
+      <DashboardPageHeader
+        role="customer"
+        title="Profile"
+        description="Review the account details tied to your CaterPro customer workspace."
+      />
+      <ProfileView role="customer" />
+    </div>
   );
 }

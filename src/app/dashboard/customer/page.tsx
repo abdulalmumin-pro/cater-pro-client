@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { LayoutDashboard } from "lucide-react";
-import { DashboardPagePlaceholder } from "@/components/dashboard/DashboardPagePlaceholder";
+import { CustomerOverview } from "@/components/dashboard/CustomerOverview";
 
 export const metadata: Metadata = {
   title: "Customer Dashboard",
@@ -11,18 +10,5 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default function CustomerOverviewPage() {
-  return (
-    <DashboardPagePlaceholder
-      role="customer"
-      title="Overview"
-      description="A quick snapshot of your upcoming events, recent bookings, and favorite catering packages."
-      icon={LayoutDashboard}
-      plannedFeatures={[
-        "Upcoming event summary",
-        "Recent booking status",
-        "Recommended packages",
-        "Quick rebooking actions",
-      ]}
-    />
-  );
+  return <CustomerOverview />;
 }
