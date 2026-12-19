@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,6 +22,25 @@ const loginSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
+
+function getSafeRedirectTarget() {
+  if (typeof window === "undefined") return "/";
+
+  const redirect = new URLSearchParams(window.location.search)
+    .get("redirect")
+    ?.trim();
+
+  if (
+    !redirect ||
+    !redirect.startsWith("/") ||
+    redirect.startsWith("//") ||
+    redirect.includes("\\")
+  ) {
+    return "/";
+  }
+
+  return redirect;
+}
 
 function GoogleIcon() {
   return (
@@ -48,7 +66,6 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const {
     register,
@@ -66,8 +83,7 @@ export default function LoginPage() {
     try {
       await signInWithEmail(values);
       toast.success("Signed in successfully.");
-      router.replace("/");
-      router.refresh();
+      window.location.replace(getSafeRedirectTarget());
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -80,7 +96,7 @@ export default function LoginPage() {
   async function handleGoogleSignIn() {
     setIsGoogleLoading(true);
     try {
-      await signInWithGoogle("/");
+      await signInWithGoogle(getSafeRedirectTarget());
     } catch (error) {
       toast.error(
         error instanceof Error
