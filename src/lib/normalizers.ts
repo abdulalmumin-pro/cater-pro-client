@@ -7,6 +7,7 @@ import type {
   MenuItem,
   Package as CateringPackage,
   PackageDetail,
+  PaymentRecord,
   PaymentStatus,
 } from "@/types";
 import { FOOD_CATEGORIES, BOOKING_STATUSES, PAYMENT_STATUSES } from "@/types";
@@ -203,6 +204,42 @@ function normalizePaymentStatus(value: unknown): PaymentStatus {
   return match ?? "Unpaid";
 }
 
+function normalizePaymentRecord(
+  value: unknown,
+  index: number,
+): PaymentRecord | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const record = value as Record<string, unknown>;
+  const id = getString(record, ["_id", "id"]);
+  const amount = toFiniteNumber(record.amount);
+  const method =
+    getString(record, ["method", "paymentMethod", "gateway"]) ??
+    "Online payment";
+  const transactionId = getString(record, [
+    "transactionId",
+    "transaction_id",
+    "trxId",
+    "reference",
+  ]);
+  const paidAt = toIsoString(
+    record.paidAt ?? record.processedAt ?? record.createdAt,
+  );
+  const createdAt = toIsoString(record.createdAt ?? record.paidAt);
+
+  return {
+    ...(id ? { _id: id } : { _id: `payment-${index}` }),
+    amount: amount ?? 0,
+    method,
+    status: normalizePaymentStatus(record.status ?? "Paid"),
+    ...(transactionId ? { transactionId } : {}),
+    ...(paidAt ? { paidAt } : {}),
+    ...(createdAt ? { createdAt } : {}),
+  };
+}
+
 export function normalizeBooking(
   value: unknown,
   index = 0,
@@ -245,6 +282,13 @@ export function normalizeBooking(
     };
   }
 
+  const rawPaymentHistory = Array.isArray(record.paymentHistory)
+    ? record.paymentHistory
+    : [];
+  const paymentHistory = rawPaymentHistory
+    .map((item, index) => normalizePaymentRecord(item, index))
+    .filter((item): item is PaymentRecord => item !== null);
+
   return {
     _id: id,
     customerId: getString(record, ["customerId"]) ?? "",
@@ -262,6 +306,7 @@ export function normalizeBooking(
     totalAmount: toFiniteNumber(record.totalAmount) ?? 0,
     status: normalizeBookingStatus(record.status),
     paymentStatus: normalizePaymentStatus(record.paymentStatus),
+    ...(paymentHistory.length > 0 ? { paymentHistory } : {}),
     ...(toIsoString(record.createdAt)
       ? { createdAt: toIsoString(record.createdAt) }
       : {}),

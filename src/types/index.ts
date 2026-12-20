@@ -111,6 +111,16 @@ export interface BookingPackageSnapshot {
   menuItems: MenuItem[];
 }
 
+export interface PaymentRecord {
+  _id?: string;
+  amount: number;
+  method: string;
+  status: PaymentStatus;
+  transactionId?: string;
+  paidAt?: string;
+  createdAt?: string;
+}
+
 export interface Booking {
   _id: string;
   customerId: string;
@@ -125,6 +135,7 @@ export interface Booking {
   totalAmount: number;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
+  paymentHistory?: PaymentRecord[];
   createdAt?: string;
   updatedAt?: string;
 }

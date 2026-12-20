@@ -99,7 +99,13 @@ export function StatusBadge({
   );
 }
 
-export function BookingTimelineNote({ status }: { status: string }) {
+export function BookingTimelineNote({
+  status,
+  paymentStatus,
+}: {
+  status: string;
+  paymentStatus?: string;
+}) {
   const note =
     status === "Pending"
       ? "Waiting for the catering manager to accept your request."
@@ -110,7 +116,9 @@ export function BookingTimelineNote({ status }: { status: string }) {
           : status === "In Progress"
             ? "Your event catering is currently in progress."
             : status === "Completed"
-              ? "Service is complete. Payment is now due in full."
+              ? paymentStatus === "Paid"
+                ? "Service is complete. Payment has been received in full."
+                : "Service is complete. Payment is now due in full."
               : status === "Rejected"
                 ? "The manager could not accept this booking."
                 : status === "Cancelled"

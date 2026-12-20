@@ -5,7 +5,10 @@ import Link from "next/link";
 import {
   ArrowLeft,
   CalendarDays,
+  Check,
+  CreditCard,
   FileText,
+  History,
   MapPin,
   ReceiptText,
   Users,
@@ -16,16 +19,23 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { Spinner } from "@/components/shared/Spinner";
 import {
   BookingTimelineNote,
   StatusBadge,
 } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { ApiError, api } from "@/lib/api";
 import {
-  extractApiRecord,
-  getApiErrorMessage,
-} from "@/lib/data";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ApiError, api } from "@/lib/api";
+import { extractApiRecord, getApiErrorMessage } from "@/lib/data";
 import {
   formatCurrency,
   formatDate,
@@ -33,7 +43,8 @@ import {
   formatNumber,
 } from "@/lib/format";
 import { normalizeBooking } from "@/lib/normalizers";
-import type { Booking } from "@/types";
+import { cn } from "@/lib/utils";
+import type { Booking, PaymentRecord } from "@/types";
 
 interface CustomerBookingDetailsProps {
   bookingId: string;
@@ -44,15 +55,113 @@ type DetailState =
   | { status: "success"; booking: Booking }
   | { status: "error"; message: string; notFound: boolean };
 
+const PROGRESS_STEPS = [
+  "Pending",
+  "Confirmed",
+  "Preparation",
+  "In Progress",
+  "Completed",
+] as const;
+
+const PAYMENT_METHODS = ["Card", "Mobile Banking", "Bank Transfer"] as const;
+type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+interface PayApiResponse {
+  success?: boolean;
+  message?: string;
+}
+
+function getPaymentTime(payment: PaymentRecord): number {
+  const raw = payment.paidAt ?? payment.createdAt;
+  if (!raw) return 0;
+  const time = new Date(raw).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function BookingProgressStepper({ status }: { status: Booking["status"] }) {
+  const isClosed = status === "Rejected" || status === "Cancelled";
+  const currentIndex = PROGRESS_STEPS.findIndex((step) => step === status);
+  const activeIndex = currentIndex >= 0 ? currentIndex : 0;
+
+  return (
+    <div className="overflow-x-auto pb-1">
+      <ol
+        aria-label="Booking progress"
+        className="grid min-w-[620px] grid-cols-5 gap-2"
+      >
+        {PROGRESS_STEPS.map((step, index) => {
+          const isComplete = isClosed ? index === 0 : index < activeIndex;
+          const isCurrent = !isClosed && index === activeIndex;
+          const isReached = isComplete || isCurrent;
+          const showCheck =
+            isComplete || (isCurrent && status === "Completed");
+
+          return (
+            <li
+              key={step}
+              aria-current={isCurrent ? "step" : undefined}
+              className="relative flex flex-col items-center text-center"
+            >
+              {index < PROGRESS_STEPS.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute top-4 left-1/2 h-0.5 w-full",
+                    !isClosed && index < activeIndex
+                      ? "bg-primary"
+                      : "bg-border",
+                  )}
+                />
+              )}
+              <span
+                className={cn(
+                  "relative z-10 flex size-8 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors",
+                  isReached
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-muted-foreground",
+                )}
+              >
+                {showCheck ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  index + 1
+                )}
+              </span>
+              <span
+                className={cn(
+                  "mt-2 text-xs",
+                  isCurrent
+                    ? "font-semibold text-foreground"
+                    : isReached
+                      ? "font-medium text-foreground"
+                      : "font-medium text-muted-foreground",
+                )}
+              >
+                {step}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function DetailsSkeleton() {
   return (
-    <div className="space-y-5" aria-label="Loading booking details" aria-busy="true">
+    <div
+      className="space-y-5"
+      aria-label="Loading booking details"
+      aria-busy="true"
+    >
       <Skeleton className="h-36 w-full rounded-2xl" />
+      <Skeleton className="h-40 w-full rounded-2xl" />
       <div className="grid gap-5 lg:grid-cols-2">
         <Skeleton className="h-64 w-full rounded-2xl" />
         <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
       <Skeleton className="h-52 w-full rounded-2xl" />
+      <Skeleton className="h-64 w-full rounded-2xl" />
     </div>
   );
 }
@@ -63,6 +172,9 @@ export function CustomerBookingDetails({
   const [state, setState] = useState<DetailState>({ status: "loading" });
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Card");
+  const [isPaying, setIsPaying] = useState(false);
 
   const refresh = useCallback(() => {
     setRefreshKey((current) => current + 1);
@@ -120,9 +232,7 @@ export function CustomerBookingDetails({
 
   async function handleCancelBooking() {
     try {
-      await api.patch(
-        `/bookings/${encodeURIComponent(bookingId)}/cancel`,
-      );
+      await api.patch(`/bookings/${encodeURIComponent(bookingId)}/cancel`);
       toast.success("Booking request cancelled.");
       setCancelOpen(false);
       refresh();
@@ -134,6 +244,49 @@ export function CustomerBookingDetails({
         ),
       );
       setCancelOpen(false);
+    }
+  }
+
+  async function handlePayNow() {
+    if (state.status !== "success") return;
+
+    setIsPaying(true);
+    try {
+      const response = await fetch(
+        `/api/customer/bookings/${encodeURIComponent(bookingId)}/pay`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ method: paymentMethod }),
+        },
+      );
+      const payload = (await response
+        .json()
+        .catch(() => null)) as PayApiResponse | null;
+
+      if (!response.ok || !payload?.success) {
+        throw new Error(
+          payload?.message ||
+            `Payment failed with status ${response.status}. Please try again.`,
+        );
+      }
+
+      toast.success("Payment completed.", {
+        description: `${formatCurrency(state.booking.totalAmount)} paid for ${
+          state.booking.packageSnapshot?.name ?? "your booking"
+        }.`,
+      });
+      setPayOpen(false);
+      refresh();
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(
+          error,
+          "Unable to complete payment. Please try again.",
+        ),
+      );
+    } finally {
+      setIsPaying(false);
     }
   }
 
@@ -175,7 +328,9 @@ export function CustomerBookingDetails({
           {backButton}
         </div>
         <ErrorState
-          title={state.notFound ? "Booking not found" : "We couldn't load this booking"}
+          title={
+            state.notFound ? "Booking not found" : "We couldn't load this booking"
+          }
           description={
             state.notFound
               ? "This booking may not exist, or your account does not have access to it."
@@ -191,6 +346,28 @@ export function CustomerBookingDetails({
   const { booking } = state;
   const snapshot = booking.packageSnapshot;
   const packageName = snapshot?.name ?? "Catering package";
+  const isClosed =
+    booking.status === "Rejected" || booking.status === "Cancelled";
+  const canPayNow =
+    booking.status === "Completed" && booking.paymentStatus !== "Paid";
+
+  const recordedHistory = booking.paymentHistory ?? [];
+  const paymentHistory: PaymentRecord[] =
+    recordedHistory.length > 0
+      ? [...recordedHistory].sort(
+          (a, b) => getPaymentTime(b) - getPaymentTime(a),
+        )
+      : booking.paymentStatus === "Paid"
+        ? [
+            {
+              _id: "recorded-payment",
+              amount: booking.totalAmount,
+              method: "Recorded payment",
+              status: "Paid",
+              paidAt: booking.updatedAt ?? booking.createdAt,
+            },
+          ]
+        : [];
 
   return (
     <div className="space-y-6">
@@ -219,7 +396,10 @@ export function CustomerBookingDetails({
               {packageName}
             </h2>
             <div className="mt-4">
-              <BookingTimelineNote status={booking.status} />
+              <BookingTimelineNote
+                status={booking.status}
+                paymentStatus={booking.paymentStatus}
+              />
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -241,6 +421,32 @@ export function CustomerBookingDetails({
               Cancel booking request
             </Button>
           </div>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">
+              Booking progress
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Follow your request from confirmation through event completion.
+            </p>
+          </div>
+          <StatusBadge status={booking.status} />
+        </div>
+
+        <div className="mt-5">
+          <BookingProgressStepper status={booking.status} />
+        </div>
+
+        {isClosed && (
+          <p className="mt-4 rounded-xl border border-destructive/25 bg-destructive/5 p-3.5 text-sm leading-relaxed text-destructive">
+            {booking.status === "Cancelled"
+              ? "This booking request was cancelled before the event was confirmed."
+              : "The caterer could not accept this booking request. Browse packages to send a new request."}
+          </p>
         )}
       </section>
 
@@ -274,7 +480,9 @@ export function CustomerBookingDetails({
                 aria-hidden="true"
               />
               <div>
-                <dt className="text-xs text-muted-foreground">Venue or location</dt>
+                <dt className="text-xs text-muted-foreground">
+                  Venue or location
+                </dt>
                 <dd className="mt-0.5 font-medium text-foreground">
                   {booking.location || "—"}
                 </dd>
@@ -334,7 +542,10 @@ export function CustomerBookingDetails({
             </div>
             <div className="flex items-center justify-between gap-4 rounded-xl bg-primary/5 p-3.5">
               <dt className="flex items-center gap-2 font-semibold text-foreground">
-                <ReceiptText className="size-4 text-primary" aria-hidden="true" />
+                <ReceiptText
+                  className="size-4 text-primary"
+                  aria-hidden="true"
+                />
                 Total amount
               </dt>
               <dd className="font-heading text-xl font-semibold text-foreground">
@@ -345,11 +556,115 @@ export function CustomerBookingDetails({
 
           <p className="mt-4 rounded-xl border border-border bg-background/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
             The total is calculated by the server from your package&apos;s
-            per-person price and guest count. Full payment is due only after
-            the booking status becomes Completed.
+            per-person price and guest count.{" "}
+            {booking.status === "Completed"
+              ? booking.paymentStatus === "Paid"
+                ? "Payment has been received in full for this completed event."
+                : "Your event is complete. Pay the full balance below to settle this booking."
+              : "Full payment becomes available once the booking status becomes Completed."}
           </p>
+
+          {canPayNow && (
+            <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Payment is now due
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    Pay the full balance of{" "}
+                    {formatCurrency(booking.totalAmount)} for this completed
+                    event.
+                  </p>
+                </div>
+                <Button type="button" onClick={() => setPayOpen(true)}>
+                  <CreditCard aria-hidden="true" />
+                  Pay Now
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
+
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-heading text-xl font-semibold text-foreground">
+              <History className="size-5 text-primary" aria-hidden="true" />
+              Payment history
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Every payment transaction recorded for this booking.
+            </p>
+          </div>
+          <StatusBadge status={booking.paymentStatus} kind="payment" />
+        </div>
+
+        {paymentHistory.length === 0 ? (
+          <p className="mt-4 rounded-xl border border-dashed border-border bg-background/50 p-4 text-sm leading-relaxed text-muted-foreground">
+            No payment transactions yet. Payment can be completed once your
+            event is marked Completed.
+          </p>
+        ) : (
+          <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <caption className="sr-only">
+                Payment history for this booking
+              </caption>
+              <thead>
+                <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                  <th scope="col" className="py-3 pr-4 pl-4 font-semibold">
+                    Transaction
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Method
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Date
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-right font-semibold"
+                  >
+                    Amount
+                  </th>
+                  <th scope="col" className="py-3 pr-4 pl-4 font-semibold">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {paymentHistory.map((payment, index) => (
+                  <tr key={payment._id ?? `payment-${index}`}>
+                    <td className="py-3.5 pr-4 pl-4">
+                      <p className="font-mono text-xs break-all text-foreground">
+                        {payment.transactionId
+                          ? payment.transactionId
+                          : payment._id && payment._id !== "recorded-payment"
+                            ? `#${payment._id.slice(-8).toUpperCase()}`
+                            : `Payment ${index + 1}`}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3.5 text-muted-foreground">
+                      {payment.method}
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap text-muted-foreground">
+                      {formatDateTime(payment.paidAt ?? payment.createdAt)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold whitespace-nowrap text-foreground">
+                      {formatCurrency(payment.amount)}
+                    </td>
+                    <td className="py-3.5 pr-4 pl-4">
+                      <StatusBadge status={payment.status} kind="payment" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -391,7 +706,10 @@ export function CustomerBookingDetails({
 
             <div>
               <h3 className="flex items-center gap-2 font-heading text-lg font-semibold text-foreground">
-                <UtensilsCrossed className="size-4 text-primary" aria-hidden="true" />
+                <UtensilsCrossed
+                  className="size-4 text-primary"
+                  aria-hidden="true"
+                />
                 Menu items ({snapshot.menuItems.length})
               </h3>
 
@@ -442,6 +760,93 @@ export function CustomerBookingDetails({
         confirmVariant="destructive"
         onConfirm={handleCancelBooking}
       />
+
+      <Dialog
+        open={payOpen}
+        onOpenChange={(open) => {
+          if (!isPaying) setPayOpen(open);
+        }}
+      >
+        <DialogContent showCloseButton={!isPaying}>
+          <DialogHeader>
+            <DialogTitle>Complete payment</DialogTitle>
+            <DialogDescription>
+              Pay {formatCurrency(booking.totalAmount)} for {packageName}.
+              Choose a payment method to continue.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="rounded-xl border border-border bg-background/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">
+                  Amount due
+                </span>
+                <span className="font-heading text-2xl font-semibold tracking-tight text-foreground">
+                  {formatCurrency(booking.totalAmount)}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Booking #{booking._id.slice(-8).toUpperCase()} &middot;{" "}
+                {booking.eventType} &middot; {formatDate(booking.eventDate)}
+              </p>
+            </div>
+
+            <fieldset>
+              <legend className="text-sm font-medium text-foreground">
+                Payment method
+              </legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {PAYMENT_METHODS.map((method) => (
+                  <label
+                    key={method}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-sm transition-colors",
+                      paymentMethod === method
+                        ? "border-primary bg-primary/5 font-medium text-foreground"
+                        : "border-border bg-background/60 text-muted-foreground hover:border-primary/30",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="payment-method"
+                      value={method}
+                      checked={paymentMethod === method}
+                      onChange={() => setPaymentMethod(method)}
+                      disabled={isPaying}
+                      className="accent-primary"
+                    />
+                    {method}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <p className="rounded-xl border border-border bg-background/60 p-3 text-xs leading-relaxed text-muted-foreground">
+              This records the payment against your booking immediately. No
+              real card details are collected in this workspace.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={isPaying}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="button" onClick={handlePayNow} disabled={isPaying}>
+              {isPaying ? (
+                <Spinner size="sm" className="text-current" />
+              ) : (
+                <CreditCard aria-hidden="true" />
+              )}
+              {isPaying
+                ? "Processing..."
+                : `Pay ${formatCurrency(booking.totalAmount)}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
