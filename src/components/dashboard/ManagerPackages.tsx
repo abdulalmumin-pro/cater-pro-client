@@ -20,15 +20,9 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { useDebounce } from "@/hooks/useDebounce";
 import { api } from "@/lib/api";
-import {
-  extractApiList,
-  getApiErrorMessage,
-} from "@/lib/data";
-import { formatCurrency, formatNumber } from "@/lib/format";
-import {
-  normalizeCategory,
-  normalizePackage,
-} from "@/lib/normalizers";
+import { extractApiList, getApiErrorMessage } from "@/lib/data";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
+import { normalizeCategory, normalizePackage } from "@/lib/normalizers";
 import type { Category, Package as CateringPackage } from "@/types";
 
 type PackageListState =
@@ -43,13 +37,29 @@ type PackageListState =
 function PackagesSkeleton() {
   return (
     <div
-      className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
+      className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
       aria-label="Loading packages"
       aria-busy="true"
     >
-      {Array.from({ length: 3 }).map((_, index) => (
-        <Skeleton key={index} className="h-80 w-full rounded-2xl" />
-      ))}
+      <div className="border-b border-border px-4 py-3 sm:px-5">
+        <Skeleton className="h-4 w-40" />
+      </div>
+      <div className="divide-y divide-border/70">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="flex items-center gap-4 px-4 py-4 sm:px-5"
+          >
+            <Skeleton className="size-12 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-1/2 max-w-56" />
+              <Skeleton className="h-3 w-2/3 max-w-72" />
+            </div>
+            <Skeleton className="hidden h-8 w-24 rounded-lg sm:block" />
+            <Skeleton className="h-8 w-20 rounded-lg" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -267,113 +277,145 @@ export function ManagerPackages() {
         )}
 
       {state.status === "success" && filteredPackages.length > 0 && (
-        <ul className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredPackages.map((pkg) => {
-            const categoryName =
-              state.categoryNames.get(pkg.categoryId) ?? "Uncategorized";
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                  <th scope="col" className="py-3 pr-4 pl-5 font-semibold">
+                    Package
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Category
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-right font-semibold"
+                  >
+                    Price / person
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-right font-semibold"
+                  >
+                    Min guests
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3 text-right font-semibold"
+                  >
+                    Menu
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Updated
+                  </th>
+                  <th
+                    scope="col"
+                    className="py-3 pr-5 pl-4 text-right font-semibold"
+                  >
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {filteredPackages.map((pkg) => {
+                  const categoryName =
+                    state.categoryNames.get(pkg.categoryId) ?? "Uncategorized";
+                  const menuCount = pkg.menuItems.length;
 
-            return (
-              <li key={pkg._id} className="h-full">
-                <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                  <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-border bg-accent/40">
-                    {pkg.image ? (
-                      <div
-                        role="img"
-                        aria-label={`${pkg.name} package`}
-                        className="size-full bg-cover bg-center"
-                        style={{
-                          backgroundImage: `url("${pkg.image.replace(/"/g, "%22")}")`,
-                        }}
-                      />
-                    ) : (
-                      <div
-                        aria-hidden="true"
-                        className="flex size-full items-center justify-center bg-accent/60"
-                      >
-                        <span className="flex size-12 items-center justify-center rounded-2xl bg-card text-primary shadow-card">
-                          <UtensilsCrossed className="size-6" />
-                        </span>
-                      </div>
-                    )}
-                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <span className="rounded-full bg-card/95 px-2.5 py-0.5 text-xs font-semibold text-primary shadow-xs backdrop-blur-sm">
+                  return (
+                    <tr
+                      key={pkg._id}
+                      className="align-middle transition-colors hover:bg-background/40"
+                    >
+                      <td className="py-4 pr-4 pl-5">
+                        <div className="flex min-w-0 items-center gap-3">
+                          {pkg.image ? (
+                            <div
+                              role="img"
+                              aria-label={`${pkg.name} package`}
+                              className="size-12 shrink-0 rounded-lg border border-border bg-accent/40 bg-cover bg-center"
+                              style={{
+                                backgroundImage: `url("${pkg.image.replace(/"/g, "%22")}")`,
+                              }}
+                            />
+                          ) : (
+                            <span className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border bg-accent/40 text-primary">
+                              <UtensilsCrossed
+                                className="size-5"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          )}
+                          <div className="min-w-0 max-w-[260px]">
+                            <p className="truncate font-semibold text-foreground">
+                              {pkg.name}
+                            </p>
+                            <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                              {pkg.description ||
+                                "No description has been added yet."}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-muted-foreground">
                         {categoryName}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h2 className="font-heading text-xl font-semibold tracking-tight text-foreground">
-                        {pkg.name}
-                      </h2>
-                      <div className="flex flex-wrap gap-1.5">
-                        <StatusBadge
-                          status={pkg.isActive ? "Active" : "Inactive"}
-                          kind="general"
-                        />
-                        {pkg.isFeatured && (
-                          <StatusBadge status="Featured" kind="general" />
-                        )}
-                      </div>
-                    </div>
-
-                    <p className="mt-2 line-clamp-3 flex-1 text-sm leading-relaxed text-muted-foreground">
-                      {pkg.description ||
-                        "No description has been added for this package yet."}
-                    </p>
-
-                    <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
-                      <div className="rounded-lg bg-background/60 p-2.5">
-                        <dt className="text-xs text-muted-foreground">
-                          Per person
-                        </dt>
-                        <dd className="mt-0.5 font-semibold text-foreground">
-                          {formatCurrency(pkg.pricePerPerson)}
-                        </dd>
-                      </div>
-                      <div className="rounded-lg bg-background/60 p-2.5">
-                        <dt className="text-xs text-muted-foreground">
-                          Min guests
-                        </dt>
-                        <dd className="mt-0.5 font-semibold text-foreground">
-                          {formatNumber(pkg.minGuests)}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/70 pt-4">
-                      <span className="text-xs text-muted-foreground">
-                        {pkg.menuItems.length} menu item
-                        {pkg.menuItems.length === 1 ? "" : "s"}
-                      </span>
-                      <div className="flex gap-1.5">
-                        <Button asChild variant="outline" size="sm">
-                          <Link
-                            href={`/dashboard/manager/packages/${encodeURIComponent(pkg._id)}/edit`}
+                      </td>
+                      <td className="px-4 py-4 text-right font-semibold whitespace-nowrap text-foreground">
+                        {formatCurrency(pkg.pricePerPerson)}
+                      </td>
+                      <td className="px-4 py-4 text-right text-muted-foreground">
+                        {formatNumber(pkg.minGuests)}
+                      </td>
+                      <td className="px-4 py-4 text-right text-muted-foreground">
+                        {formatNumber(menuCount)}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          <StatusBadge
+                            status={pkg.isActive ? "Active" : "Inactive"}
+                            kind="general"
+                          />
+                          {pkg.isFeatured && (
+                            <StatusBadge status="Featured" kind="general" />
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
+                        {formatDate(pkg.updatedAt ?? pkg.createdAt)}
+                      </td>
+                      <td className="py-4 pr-5 pl-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button asChild variant="outline" size="sm">
+                            <Link
+                              href={`/dashboard/manager/packages/${encodeURIComponent(pkg._id)}/edit`}
+                            >
+                              <Pencil aria-hidden="true" />
+                              Edit
+                            </Link>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete ${pkg.name}`}
+                            onClick={() => setDeleteTarget(pkg)}
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                           >
-                            <Pencil aria-hidden="true" />
-                            Edit
-                          </Link>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Delete ${pkg.name}`}
-                          onClick={() => setDeleteTarget(pkg)}
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <Trash2 aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              </li>
-            );
-          })}
-        </ul>
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       <ConfirmDialog
