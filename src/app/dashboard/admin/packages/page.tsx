@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AdminPackages } from "@/components/dashboard/DashboardPackageCatalog";
+import { AdminPackages } from "@/components/dashboard/AdminPackages";
 
 export const metadata: Metadata = {
   title: "All Packages",

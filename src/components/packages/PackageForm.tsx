@@ -109,10 +109,33 @@ export interface PackageFormInitialValues {
   }>;
 }
 
+export interface PackageFormPayload {
+  name: string;
+  description: string;
+  categoryId: string;
+  image?: string;
+  pricePerPerson: number;
+  minGuests: number;
+  additionalInfo: string;
+  isActive: boolean;
+  isFeatured: boolean;
+  menuItems: Array<{
+    name: string;
+    description: string;
+    foodCategory: (typeof FOOD_CATEGORIES)[number];
+    image?: string;
+  }>;
+}
+
 interface PackageFormProps {
   mode: "create" | "edit";
   packageId?: string;
   initialValues?: PackageFormInitialValues;
+  loadCategories?: () => Promise<Category[]>;
+  onSubmit?: (payload: PackageFormPayload) => Promise<string | void>;
+  onCancel?: () => void;
+  cancelHref?: string;
+  successRedirect?: string;
 }
 
 function toFormValues(
@@ -151,6 +174,11 @@ export function PackageForm({
   mode,
   packageId,
   initialValues,
+  loadCategories,
+  onSubmit: customSubmit,
+  onCancel,
+  cancelHref = "/dashboard/manager/packages",
+  successRedirect = "/dashboard/manager/packages",
 }: PackageFormProps) {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -196,19 +224,25 @@ export function PackageForm({
   useEffect(() => {
     let active = true;
 
-    async function loadCategories() {
+    async function fetchCategories() {
       setCategoriesLoading(true);
       setCategoriesError(null);
 
       try {
-        const payload = await api.get<unknown>("/categories", {
-          cache: "no-store",
-        });
-        if (!active) return;
+        let list: Category[];
 
-        const list = extractApiList(payload)
-          .map((item, index) => normalizeCategory(item, index))
-          .filter((item): item is Category => item !== null);
+        if (loadCategories) {
+          list = await loadCategories();
+        } else {
+          const payload = await api.get<unknown>("/categories", {
+            cache: "no-store",
+          });
+
+          list = extractApiList(payload)
+            .map((item, index) => normalizeCategory(item, index))
+            .filter((item): item is Category => item !== null);
+        }
+        if (!active) return;
 
         setCategories(list);
       } catch (error) {
@@ -224,12 +258,12 @@ export function PackageForm({
       }
     }
 
-    void loadCategories();
+    void fetchCategories();
 
     return () => {
       active = false;
     };
-  }, [categoriesAttempt]);
+  }, [categoriesAttempt, loadCategories]);
 
   function addMenuItem() {
     const item: MenuItemFormValues = {
@@ -261,29 +295,37 @@ export function PackageForm({
     };
 
     try {
-      const response =
-        mode === "create"
-          ? await api.post<unknown>("/packages", payload)
-          : await api.put<unknown>(
-              `/packages/${encodeURIComponent(packageId ?? "")}`,
-              payload,
-            );
+      let savedName: string | undefined;
 
-      const record = extractApiRecord(response);
-      const savedPackage = record ? normalizePackage(record) : null;
+      if (customSubmit) {
+        const result = await customSubmit(payload);
+        savedName = typeof result === "string" ? result : undefined;
+      } else {
+        const response =
+          mode === "create"
+            ? await api.post<unknown>("/packages", payload)
+            : await api.put<unknown>(
+                `/packages/${encodeURIComponent(packageId ?? "")}`,
+                payload,
+              );
+
+        const record = extractApiRecord(response);
+        const savedPackage = record ? normalizePackage(record) : null;
+        savedName = savedPackage?.name;
+      }
 
       toast.success(
         mode === "create"
           ? "Package created successfully."
           : "Package updated successfully.",
         {
-          description: savedPackage
-            ? `${savedPackage.name} is ready for customers.`
+          description: savedName
+            ? `${savedName} is ready for customers.`
             : undefined,
         },
       );
 
-      router.push("/dashboard/manager/packages");
+      router.push(successRedirect);
       router.refresh();
     } catch (error) {
       toast.error(
@@ -744,7 +786,13 @@ export function PackageForm({
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push("/dashboard/manager/packages")}
+              onClick={() => {
+                if (onCancel) {
+                  onCancel();
+                  return;
+                }
+                router.push(cancelHref);
+              }}
               disabled={isSubmitting}
             >
               Cancel

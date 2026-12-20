@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { PackagesExplorer } from "@/components/packages/PackagesExplorer";
 import { PackagesGridSkeleton } from "@/components/packages/PackagesGridSkeleton";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
@@ -64,39 +64,6 @@ export function DashboardPackageCatalog({
         <PackagesExplorer />
       </Suspense>
     </div>
-  );
-}
-
-export function AdminPackages() {
-  return (
-    <DashboardPackageCatalog
-      role="admin"
-      title="Packages"
-      description="Review the public catering catalog as customers see it. Search, filter, and open any active package."
-      action={
-        <Button asChild variant="outline" size="sm">
-          <Link href="/packages" target="_blank" rel="noreferrer">
-            Open public catalog
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
-      }
-      notice={
-        <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-muted-foreground">
-          <Info
-            className="mt-0.5 size-4 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <p>
-            This workspace lists active packages from the public catalog.
-            Admin-only moderation controls such as hiding or editing another
-            manager&apos;s package need dedicated backend endpoints that are
-            not available yet. Managers can update their own packages from
-            their workspace.
-          </p>
-        </div>
-      }
-    />
   );
 }
 
