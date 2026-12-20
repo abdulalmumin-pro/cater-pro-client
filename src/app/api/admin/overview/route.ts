@@ -1,0 +1,205 @@
+import { NextResponse } from "next/server";
+import {
+  BOOKING_STATUSES,
+  PAYMENT_STATUSES,
+  type BookingStatus,
+  type PaymentStatus,
+} from "@/types";
+import type {
+  AdminMonthlyPoint,
+  AdminOverviewData,
+  AdminPaymentDatum,
+  AdminStatusDatum,
+  AdminTopPackage,
+} from "@/types/admin";
+import {
+  getAdminDbs,
+  jsonError,
+  listAdminBookings,
+  listAdminPackages,
+  listCategories,
+  listManagers,
+  requireAdmin,
+} from "@/lib/admin-server";
+
+const ACTIVE_STATUSES = new Set<BookingStatus>([
+  "Confirmed",
+  "Preparation",
+  "In Progress",
+]);
+
+function getLastSixMonths(): AdminMonthlyPoint[] {
+  const now = new Date();
+  const months: AdminMonthlyPoint[] = [];
+
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    months.push({
+      key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
+      label: date.toLocaleString("en-US", { month: "short" }),
+      fullLabel: date.toLocaleString("en-US", {
+        month: "long",
+        year: "numeric",
+      }),
+      revenue: 0,
+      bookings: 0,
+    });
+  }
+
+  return months;
+}
+
+function getMonthKey(value: string | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export async function GET() {
+  const authResult = await requireAdmin();
+  if (!authResult.ok) return authResult.response;
+
+  try {
+    const { appDb, authDb } = await getAdminDbs();
+    const [managers, packages, categories, bookings] = await Promise.all([
+      listManagers(appDb, authDb),
+      listAdminPackages(appDb, authDb),
+      listCategories(appDb),
+      listAdminBookings(appDb, authDb),
+    ]);
+
+    const monthly = getLastSixMonths();
+    const monthIndex = new Map(
+      monthly.map((month, index) => [month.key, index]),
+    );
+
+    const statusCounts = new Map<BookingStatus, number>();
+    const paymentCounts = new Map<PaymentStatus, number>();
+    const paymentAmounts = new Map<PaymentStatus, number>();
+    const packageStats = new Map<
+      string,
+      { packageId: string; name: string; bookings: number; revenue: number }
+    >();
+
+    let paidRevenue = 0;
+    let paidBookings = 0;
+    let awaitingPaymentCount = 0;
+    let awaitingPaymentAmount = 0;
+
+    for (const booking of bookings) {
+      statusCounts.set(
+        booking.status,
+        (statusCounts.get(booking.status) ?? 0) + 1,
+      );
+      paymentCounts.set(
+        booking.paymentStatus,
+        (paymentCounts.get(booking.paymentStatus) ?? 0) + 1,
+      );
+      paymentAmounts.set(
+        booking.paymentStatus,
+        (paymentAmounts.get(booking.paymentStatus) ?? 0) + booking.totalAmount,
+      );
+
+      const createdKey = getMonthKey(booking.createdAt);
+      const createdIndex = createdKey ? monthIndex.get(createdKey) : undefined;
+      if (createdIndex !== undefined) {
+        monthly[createdIndex].bookings += 1;
+      }
+
+      if (booking.paymentStatus === "Paid") {
+        paidRevenue += booking.totalAmount;
+        paidBookings += 1;
+        const paidKey = getMonthKey(booking.eventDate || booking.createdAt);
+        const paidIndex = paidKey ? monthIndex.get(paidKey) : undefined;
+        if (paidIndex !== undefined) {
+          monthly[paidIndex].revenue += booking.totalAmount;
+        }
+      } else if (
+        booking.paymentStatus === "Unpaid" ||
+        booking.paymentStatus === "Failed"
+      ) {
+        awaitingPaymentCount += 1;
+        awaitingPaymentAmount += booking.totalAmount;
+      }
+
+      if (booking.status === "Rejected" || booking.status === "Cancelled") {
+        continue;
+      }
+
+      const packageId =
+        booking.packageSnapshot?.packageId || booking.packageId || "";
+      const packageName =
+        booking.packageSnapshot?.name || booking.packageName || "Catering package";
+      const key = packageId || packageName;
+      const current = packageStats.get(key) ?? {
+        packageId,
+        name: packageName,
+        bookings: 0,
+        revenue: 0,
+      };
+      current.bookings += 1;
+      if (booking.paymentStatus === "Paid") {
+        current.revenue += booking.totalAmount;
+      }
+      packageStats.set(key, current);
+    }
+
+    const statusData: AdminStatusDatum[] = BOOKING_STATUSES.map((status) => ({
+      status,
+      count: statusCounts.get(status) ?? 0,
+    }));
+
+    const paymentData: AdminPaymentDatum[] = PAYMENT_STATUSES.map((status) => ({
+      status,
+      count: paymentCounts.get(status) ?? 0,
+      amount: paymentAmounts.get(status) ?? 0,
+    }));
+
+    const topPackages: AdminTopPackage[] = Array.from(packageStats.values())
+      .sort(
+        (a, b) =>
+          b.bookings - a.bookings ||
+          b.revenue - a.revenue ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, 5);
+
+    const data: AdminOverviewData = {
+      stats: {
+        paidRevenue,
+        paidBookings,
+        totalBookings: bookings.length,
+        pendingBookings: statusCounts.get("Pending") ?? 0,
+        activeBookings: Array.from(ACTIVE_STATUSES).reduce(
+          (total, status) => total + (statusCounts.get(status) ?? 0),
+          0,
+        ),
+        completedBookings: statusCounts.get("Completed") ?? 0,
+        totalCustomers: await authDb
+          .collection("user")
+          .countDocuments({ role: "customer" }),
+        totalManagers: managers.length,
+        activeManagers: managers.filter((manager) => manager.isActive).length,
+        totalPackages: packages.length,
+        activePackages: packages.filter((pkg) => pkg.isActive).length,
+        totalCategories: categories.length,
+        awaitingPaymentCount,
+        awaitingPaymentAmount,
+      },
+      monthly,
+      statusData,
+      paymentData,
+      recentBookings: bookings.slice(0, 5),
+      topPackages,
+    };
+
+    return NextResponse.json({ success: true, data });
+  } catch (error) {
+    console.error("Failed to load admin overview:", error);
+    return jsonError(
+      "We couldn't load the platform overview. Please try again.",
+      500,
+    );
+  }
+}

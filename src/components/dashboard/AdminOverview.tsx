@@ -4,80 +4,78 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowUpRight,
   CalendarCheck,
-  CheckCircle2,
+  Clock,
   Package,
-  PackageOpen,
   ReceiptText,
-  Sparkles,
   Tags,
   UserCog,
   Users,
-  UtensilsCrossed,
+  Wallet,
 } from "lucide-react";
+import {
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
-import {
-  extractApiList,
-  extractApiRecord,
-  getApiErrorMessage,
-  getNumber,
-} from "@/lib/data";
-import { formatCurrency, formatNumber } from "@/lib/format";
-import {
-  normalizeCategory,
-  normalizePackage,
-} from "@/lib/normalizers";
-import type { Category, Package as CateringPackage } from "@/types";
+import { adminApi } from "@/lib/admin-api";
+import { getApiErrorMessage } from "@/lib/data";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
+import type { BookingStatus } from "@/types";
+import type {
+  AdminMonthlyPoint,
+  AdminOverviewData,
+  AdminOverviewStats,
+} from "@/types/admin";
 
 type OverviewState =
   | { status: "loading" }
-  | {
-      status: "success";
-      packages: CateringPackage[];
-      totalPackages: number;
-      categories: Category[];
-    }
+  | { status: "success"; overview: AdminOverviewData }
   | { status: "error"; message: string };
 
-const pendingModules = [
-  {
-    label: "Bookings",
-    description: "Platform-wide booking activity across managers.",
-    href: "/dashboard/admin/bookings",
-    icon: CalendarCheck,
-  },
-  {
-    label: "Customers",
-    description: "Customer directory and account management.",
-    href: "/dashboard/admin/customers",
-    icon: Users,
-  },
-  {
-    label: "Managers",
-    description: "Catering manager directory and approvals.",
-    href: "/dashboard/admin/managers",
-    icon: UserCog,
-  },
-  {
-    label: "Transactions",
-    description: "Platform payment and refund records.",
-    href: "/dashboard/admin/transactions",
-    icon: ReceiptText,
-  },
-] as const;
+const STATUS_COLORS: Record<BookingStatus, string> = {
+  Pending: "#8a5a00",
+  Confirmed: "#166534",
+  Preparation: "#1d4ed8",
+  "In Progress": "#6d28d9",
+  Completed: "#0f766e",
+  Rejected: "#b42318",
+  Cancelled: "#6b5a4e",
+};
+
+const tooltipStyle = {
+  borderRadius: 12,
+  borderColor: "#e6d8c8",
+  background: "#fffdf9",
+  color: "#231a14",
+  fontSize: 12,
+} as const;
+
+function formatCompactCurrency(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
 
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" aria-label="Loading overview" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
       </div>
@@ -85,9 +83,73 @@ function OverviewSkeleton() {
         <Skeleton className="h-80 w-full rounded-2xl" />
         <Skeleton className="h-80 w-full rounded-2xl" />
       </div>
-      <Skeleton className="h-56 w-full rounded-2xl" />
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Skeleton className="h-72 w-full rounded-2xl" />
+        <Skeleton className="h-72 w-full rounded-2xl" />
+      </div>
     </div>
   );
+}
+
+function ChartEmptyState({ message }: { message: string }) {
+  return (
+    <div className="mt-5 flex h-60 items-center justify-center rounded-xl border border-dashed border-border bg-background/50 px-4 text-center text-sm text-muted-foreground">
+      {message}
+    </div>
+  );
+}
+
+function buildStatCards(stats: AdminOverviewStats) {
+  return [
+    {
+      title: "Total revenue",
+      value: formatCurrency(stats.paidRevenue),
+      description: `${formatNumber(stats.paidBookings)} paid booking${stats.paidBookings === 1 ? "" : "s"} across the platform.`,
+      icon: Wallet,
+      tone: "success" as const,
+      href: "/dashboard/admin/transactions",
+    },
+    {
+      title: "Total bookings",
+      value: formatNumber(stats.totalBookings),
+      description: `${formatNumber(stats.pendingBookings)} pending · ${formatNumber(stats.activeBookings)} active · ${formatNumber(stats.completedBookings)} completed.`,
+      icon: CalendarCheck,
+      tone: "primary" as const,
+      href: "/dashboard/admin/bookings",
+    },
+    {
+      title: "Customers",
+      value: formatNumber(stats.totalCustomers),
+      description: "Registered customer accounts on CaterPro.",
+      icon: Users,
+      tone: "primary" as const,
+      href: "/dashboard/admin/customers",
+    },
+    {
+      title: "Managers",
+      value: formatNumber(stats.totalManagers),
+      description: `${formatNumber(stats.activeManagers)} active manager account${stats.activeManagers === 1 ? "" : "s"}.`,
+      icon: UserCog,
+      tone: "primary" as const,
+      href: "/dashboard/admin/managers",
+    },
+    {
+      title: "Active packages",
+      value: formatNumber(stats.activePackages),
+      description: `${formatNumber(stats.totalPackages)} package${stats.totalPackages === 1 ? "" : "s"} across ${formatNumber(stats.totalCategories)} categor${stats.totalCategories === 1 ? "y" : "ies"}.`,
+      icon: Package,
+      tone: "success" as const,
+      href: "/dashboard/admin/packages",
+    },
+    {
+      title: "Awaiting payment",
+      value: formatNumber(stats.awaitingPaymentCount),
+      description: `${formatCurrency(stats.awaitingPaymentAmount)} outstanding from unpaid or failed bookings.`,
+      icon: Clock,
+      tone: "warning" as const,
+      href: "/dashboard/admin/transactions",
+    },
+  ];
 }
 
 export function AdminOverview() {
@@ -104,38 +166,12 @@ export function AdminOverview() {
     async function loadOverview() {
       setState({ status: "loading" });
       try {
-        const [packagesPayload, categoriesPayload] = await Promise.all([
-          api.get<unknown>("/packages", {
-            query: { limit: 100, sort: "newest" },
-            token: null,
-            cache: "no-store",
-          }),
-          api.get<unknown>("/categories", {
-            token: null,
-            cache: "no-store",
-          }),
-        ]);
+        const response = await adminApi.get<{
+          success: boolean;
+          data: AdminOverviewData;
+        }>("/overview");
         if (!active) return;
-
-        const packages = extractApiList(packagesPayload)
-          .map((item, index) => normalizePackage(item, index))
-          .filter((item): item is CateringPackage => item !== null);
-
-        const categories = extractApiList(categoriesPayload)
-          .map((item, index) => normalizeCategory(item, index))
-          .filter((item): item is Category => item !== null);
-
-        const record = extractApiRecord(packagesPayload);
-        const totalPackages = record
-          ? (getNumber(record, ["total"]) ?? packages.length)
-          : packages.length;
-
-        setState({
-          status: "success",
-          packages,
-          totalPackages,
-          categories,
-        });
+        setState({ status: "success", overview: response.data });
       } catch (error) {
         if (!active) return;
         setState({
@@ -155,55 +191,22 @@ export function AdminOverview() {
     };
   }, [refreshKey]);
 
-  const derived = useMemo(() => {
-    if (state.status !== "success") {
-      return {
-        categoryNames: new Map<string, string>(),
-        packageCounts: new Map<string, number>(),
-        featuredCount: 0,
-        menuItemCount: 0,
-        recentPackages: [] as CateringPackage[],
-      };
-    }
-
-    const categoryNames = new Map(
-      state.categories.map((category) => [category._id, category.name]),
-    );
-    const packageCounts = new Map<string, number>();
-    let featuredCount = 0;
-    let menuItemCount = 0;
-
-    for (const pkg of state.packages) {
-      packageCounts.set(
-        pkg.categoryId,
-        (packageCounts.get(pkg.categoryId) ?? 0) + 1,
-      );
-      if (pkg.isFeatured) featuredCount += 1;
-      menuItemCount += pkg.menuItems.length;
-    }
-
-    const recentPackages = [...state.packages]
-      .sort((a, b) => {
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5);
-
-    return {
-      categoryNames,
-      packageCounts,
-      featuredCount,
-      menuItemCount,
-      recentPackages,
-    };
+  const statusData = useMemo(() => {
+    if (state.status !== "success") return [];
+    return state.overview.statusData
+      .filter((entry) => entry.count > 0)
+      .map((entry) => ({
+        name: entry.status,
+        value: entry.count,
+        color: STATUS_COLORS[entry.status],
+      }));
   }, [state]);
 
   const header = (
     <DashboardPageHeader
       role="admin"
       title="Overview"
-      description="Keep an eye on the public catalog, categories, and which admin tools are connected."
+      description="Track platform revenue, bookings, accounts, and catalog activity at a glance."
       action={
         <Button asChild size="sm">
           <Link href="/dashboard/admin/packages">
@@ -237,105 +240,243 @@ export function AdminOverview() {
     );
   }
 
-  const {
-    categoryNames,
-    packageCounts,
-    featuredCount,
-    menuItemCount,
-    recentPackages,
-  } = derived;
+  const { stats, monthly, recentBookings, topPackages } = state.overview;
+  const cards = buildStatCards(stats);
 
   return (
     <div className="space-y-6">
       {header}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Active packages"
-          value={formatNumber(state.totalPackages)}
-          description={
-            state.totalPackages > state.packages.length
-              ? `Public catalog total. The newest ${formatNumber(state.packages.length)} are loaded in this workspace.`
-              : "Active packages in the public catalog."
-          }
-          icon={Package}
-          href="/dashboard/admin/packages"
-        />
-        <StatCard
-          title="Categories"
-          value={formatNumber(state.categories.length)}
-          description="Groups customers use to browse packages."
-          icon={Tags}
-          tone="primary"
-          href="/dashboard/admin/categories"
-        />
-        <StatCard
-          title="Featured packages"
-          value={formatNumber(featuredCount)}
-          description="Highlighted on the public home page."
-          icon={Sparkles}
-          tone="warning"
-        />
-        <StatCard
-          title="Menu items"
-          value={formatNumber(menuItemCount)}
-          description="Dishes included across the loaded packages."
-          icon={UtensilsCrossed}
-          tone="success"
-        />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map((card) => (
+          <StatCard
+            key={card.title}
+            title={card.title}
+            value={card.value}
+            description={card.description}
+            icon={card.icon}
+            tone={card.tone}
+            href={card.href}
+          />
+        ))}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-xl font-semibold text-foreground">
+                Revenue &amp; booking activity
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Paid revenue by event month and new bookings created over the
+                last six months.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
+              <Wallet className="size-3.5" aria-hidden="true" />
+              {formatCurrency(stats.paidRevenue)} received
+            </span>
+          </div>
+
+          {stats.totalBookings === 0 ? (
+            <ChartEmptyState message="No booking activity yet. Monthly revenue and booking trends will appear once customers start booking packages." />
+          ) : (
+            <div className="mt-5 h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={monthly}
+                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#e6d8c8"
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
+                  />
+                  <YAxis
+                    yAxisId="revenue"
+                    tickLine={false}
+                    axisLine={false}
+                    width={60}
+                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
+                    tickFormatter={(value) =>
+                      formatCompactCurrency(Number(value))
+                    }
+                  />
+                  <YAxis
+                    yAxisId="bookings"
+                    orientation="right"
+                    allowDecimals={false}
+                    tickLine={false}
+                    axisLine={false}
+                    width={32}
+                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
+                  />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelFormatter={(label, payload) => {
+                      const point = payload?.[0]?.payload as
+                        | AdminMonthlyPoint
+                        | undefined;
+                      return point?.fullLabel ?? String(label);
+                    }}
+                    formatter={(value, name) => {
+                      if (name === "revenue") {
+                        return [formatCurrency(Number(value)), "Revenue"];
+                      }
+                      return [
+                        `${formatNumber(Number(value))} booking${Number(value) === 1 ? "" : "s"}`,
+                        "New bookings",
+                      ];
+                    }}
+                  />
+                  <Bar
+                    yAxisId="revenue"
+                    dataKey="revenue"
+                    name="revenue"
+                    fill="#b23a16"
+                    radius={[8, 8, 0, 0]}
+                    maxBarSize={40}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    yAxisId="bookings"
+                    type="monotone"
+                    dataKey="bookings"
+                    name="bookings"
+                    stroke="#166534"
+                    strokeWidth={2}
+                    dot={{ r: 3, fill: "#166534" }}
+                    activeDot={{ r: 5 }}
+                    isAnimationActive={false}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+          <div>
+            <h2 className="font-heading text-xl font-semibold text-foreground">
+              Booking status mix
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Every platform booking grouped by its current workflow status.
+            </p>
+          </div>
+
+          {statusData.length === 0 ? (
+            <ChartEmptyState message="No booking status data yet. Incoming requests will be grouped here." />
+          ) : (
+            <div className="mt-5 grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={statusData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={56}
+                      outerRadius={88}
+                      paddingAngle={2}
+                      isAnimationActive={false}
+                    >
+                      {statusData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      formatter={(value, name) => [
+                        `${formatNumber(Number(value))} booking${Number(value) === 1 ? "" : "s"}`,
+                        String(name),
+                      ]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <ul className="space-y-2.5">
+                {statusData.map((entry) => (
+                  <li
+                    key={entry.name}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: entry.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-muted-foreground">
+                        {entry.name}
+                      </span>
+                    </span>
+                    <span className="font-semibold text-foreground">
+                      {formatNumber(entry.value)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-heading text-xl font-semibold text-foreground">
-                Recently added packages
+                Recent bookings
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                The newest active listings across the platform.
+                The newest booking requests across every manager.
               </p>
             </div>
             <Button asChild variant="ghost" size="sm">
-              <Link href="/dashboard/admin/packages">View catalog</Link>
+              <Link href="/dashboard/admin/bookings">View all bookings</Link>
             </Button>
           </div>
 
-          {recentPackages.length === 0 ? (
+          {recentBookings.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-border bg-background/60 p-5 text-sm text-muted-foreground">
-              No active packages have been published yet. Once managers
-              activate packages, they will appear here.
+              No bookings have been placed yet. New requests will appear here
+              as soon as customers book a package.
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-border/70">
-              {recentPackages.map((pkg) => (
+              {recentBookings.map((booking) => (
                 <li
-                  key={pkg._id}
+                  key={booking._id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-foreground">
-                      {pkg.name}
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {booking.eventType} ·{" "}
+                      {booking.packageSnapshot?.name ??
+                        booking.packageName ??
+                        "Catering package"}
                     </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {categoryNames.get(pkg.categoryId) ?? "Uncategorized"}{" "}
-                      &middot; {formatCurrency(pkg.pricePerPerson)} per person
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {booking.customerName || "Customer"} ·{" "}
+                      {formatDate(booking.eventDate)} ·{" "}
+                      {formatCurrency(booking.totalAmount)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {pkg.isFeatured && (
-                      <StatusBadge status="Featured" kind="general" />
-                    )}
-                    <Button asChild variant="outline" size="sm">
-                      <Link
-                        href={`/packages/${encodeURIComponent(pkg._id)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        View
-                        <ArrowUpRight aria-hidden="true" />
-                      </Link>
-                    </Button>
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge status={booking.status} />
+                    <StatusBadge
+                      status={booking.paymentStatus}
+                      kind="payment"
+                    />
                   </div>
                 </li>
               ))}
@@ -347,116 +488,65 @@ export function AdminOverview() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-heading text-xl font-semibold text-foreground">
-                Categories overview
+                Top packages
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Package counts from the active catalog.
+                Most requested packages across all managers.
               </p>
             </div>
             <Button asChild variant="ghost" size="sm">
-              <Link href="/dashboard/admin/categories">Manage</Link>
+              <Link href="/dashboard/admin/packages">Manage packages</Link>
             </Button>
           </div>
 
-          {state.categories.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-border bg-background/60 p-5">
-              <p className="text-sm text-muted-foreground">
-                No categories have been created yet.
-              </p>
-              <Button asChild variant="outline" size="sm" className="mt-3">
-                <Link href="/dashboard/admin/categories">
-                  Create a category
-                </Link>
-              </Button>
-            </div>
+          {topPackages.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-border bg-background/60 p-5 text-sm text-muted-foreground">
+              No package booking activity yet. Popular packages will be ranked
+              here once requests come in.
+            </p>
           ) : (
-            <ul className="mt-4 space-y-2.5">
-              {state.categories.slice(0, 6).map((category) => (
+            <ol className="mt-4 space-y-2.5">
+              {topPackages.map((pkg, index) => (
                 <li
-                  key={category._id}
+                  key={pkg.packageId || pkg.name}
                   className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3.5 py-3"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {category.name}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      /{category.slug}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {pkg.name}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {formatNumber(pkg.bookings)} booking
+                        {pkg.bookings === 1 ? "" : "s"} ·{" "}
+                        {formatCurrency(pkg.revenue)} paid
+                      </p>
+                    </div>
                   </div>
-                  <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                    {formatNumber(packageCounts.get(category._id) ?? 0)} package
-                    {(packageCounts.get(category._id) ?? 0) === 1 ? "" : "s"}
-                  </span>
+                  <ReceiptText
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
         </section>
       </div>
 
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-heading text-xl font-semibold text-foreground">
-              Workspace modules
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Categories and the public package catalog are connected. The
-              modules below still need admin endpoints on the server.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
-            <CheckCircle2 className="size-3.5" aria-hidden="true" />
-            Categories &amp; packages live
-          </span>
-        </div>
-
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {pendingModules.map(({ label, description, href, icon: Icon }) => (
-            <li key={href}>
-              <Link
-                href={href}
-                className="group flex h-full flex-col rounded-xl border border-border bg-background/60 p-4 transition-colors hover:border-primary/25 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                    <Icon className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                    API pending
-                  </span>
-                </div>
-                <h3 className="mt-3 text-sm font-semibold text-foreground">
-                  {label}
-                </h3>
-                <p className="mt-1 flex-1 text-xs leading-relaxed text-muted-foreground">
-                  {description}
-                </p>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">
-                  Open module
-                  <ArrowUpRight
-                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {state.packages.length === 0 && (
-        <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-border bg-card p-5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex items-center gap-2">
-            <PackageOpen className="size-4 text-primary" aria-hidden="true" />
-            No packages are visible in the public catalog right now.
-          </p>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/packages">Open public catalog</Link>
-          </Button>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground shadow-xs">
+        <p className="flex items-center gap-2">
+          <Tags className="size-4 text-primary" aria-hidden="true" />
+          Manage categories, packages, customers, managers, bookings, and
+          transactions from the admin workspace.
+        </p>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/dashboard/admin/categories">Manage categories</Link>
+        </Button>
+      </div>
     </div>
   );
 }
