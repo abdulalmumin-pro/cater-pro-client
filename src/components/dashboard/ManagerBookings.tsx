@@ -15,12 +15,12 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/shared/Skeleton";
-import { Spinner } from "@/components/shared/Spinner";
 import { Button } from "@/components/ui/button";
 import { useBookings } from "@/hooks/useBookings";
 import { useDebounce } from "@/hooks/useDebounce";
 import { api } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/data";
+import { formatDate } from "@/lib/format";
 import { BOOKING_STATUSES, type Booking, type BookingStatus } from "@/types";
 
 type StatusFilter = "All" | BookingStatus;
@@ -42,7 +42,7 @@ export function ManagerBookings() {
   const { state, refresh } = useBookings("manager");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [acceptTarget, setAcceptTarget] = useState<Booking | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Booking | null>(null);
   const debouncedSearch = useDebounce(search.trim().toLowerCase(), 300);
 
@@ -80,15 +80,17 @@ export function ManagerBookings() {
     setStatusFilter("All");
   }
 
-  async function handleAccept(booking: Booking) {
-    setAcceptingId(booking._id);
+  async function handleAccept() {
+    if (!acceptTarget) return;
+
     try {
       await api.patch(
-        `/manager/bookings/${encodeURIComponent(booking._id)}/accept`,
+        `/manager/bookings/${encodeURIComponent(acceptTarget._id)}/accept`,
       );
       toast.success("Booking request accepted.", {
         description: `The event is now Confirmed. You can track it from Events.`,
       });
+      setAcceptTarget(null);
       refresh();
     } catch (error) {
       toast.error(
@@ -97,8 +99,7 @@ export function ManagerBookings() {
           "Unable to accept this booking request. Please try again.",
         ),
       );
-    } finally {
-      setAcceptingId(null);
+      setAcceptTarget(null);
     }
   }
 
@@ -230,49 +231,55 @@ export function ManagerBookings() {
 
       {state.status === "success" && filteredBookings.length > 0 && (
         <div className="space-y-4">
-          {filteredBookings.map((booking) => {
-            const isAccepting = acceptingId === booking._id;
-
-            return (
-              <BookingListItem
-                key={booking._id}
-                booking={booking}
-                showPayment={false}
-                actions={
-                  booking.status === "Pending" ? (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => void handleAccept(booking)}
-                        disabled={isAccepting || acceptingId !== null}
-                      >
-                        {isAccepting ? (
-                          <Spinner size="sm" className="text-primary-foreground" />
-                        ) : (
-                          <Check aria-hidden="true" />
-                        )}
-                        {isAccepting ? "Accepting..." : "Accept"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => setRejectTarget(booking)}
-                        disabled={acceptingId !== null}
-                      >
-                        <X aria-hidden="true" />
-                        Reject
-                      </Button>
-                    </>
-                  ) : undefined
-                }
-              />
-            );
-          })}
+          {filteredBookings.map((booking) => (
+            <BookingListItem
+              key={booking._id}
+              booking={booking}
+              showPayment={false}
+              actions={
+                booking.status === "Pending" ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setAcceptTarget(booking)}
+                    >
+                      <Check aria-hidden="true" />
+                      Accept
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setRejectTarget(booking)}
+                    >
+                      <X aria-hidden="true" />
+                      Reject
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            />
+          ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(acceptTarget)}
+        onOpenChange={(open) => {
+          if (!open) setAcceptTarget(null);
+        }}
+        title="Accept this booking request?"
+        description={
+          acceptTarget
+            ? `This will accept the ${acceptTarget.eventType} request for ${acceptTarget.packageSnapshot?.name ?? "your package"} on ${formatDate(acceptTarget.eventDate)}. The customer will see the Confirmed status and the event will move to your Events page.`
+            : ""
+        }
+        confirmLabel="Accept request"
+        cancelLabel="Not now"
+        onConfirm={handleAccept}
+      />
 
       <ConfirmDialog
         open={Boolean(rejectTarget)}
@@ -282,7 +289,7 @@ export function ManagerBookings() {
         title="Reject this booking request?"
         description={
           rejectTarget
-            ? `This will reject the ${rejectTarget.eventType} request for ${rejectTarget.packageSnapshot?.name ?? "your package"}. The customer will see the Rejected status and this action cannot be undone.`
+            ? `This will reject the ${rejectTarget.eventType} request for ${rejectTarget.packageSnapshot?.name ?? "your package"} on ${formatDate(rejectTarget.eventDate)}. The customer will see the Rejected status and this action cannot be undone.`
             : ""
         }
         confirmLabel="Reject request"
