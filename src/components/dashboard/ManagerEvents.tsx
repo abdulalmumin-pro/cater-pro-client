@@ -3,11 +3,8 @@
 import { useMemo, useState } from "react";
 import {
   CalendarDays,
-  CheckCircle2,
-  Play,
   RotateCcw,
   Search,
-  UtensilsCrossed,
 } from "lucide-react";
 import { toast } from "sonner";
 import { BookingListItem } from "@/components/dashboard/BookingListItem";
@@ -35,12 +32,10 @@ type EventStatus = (typeof EVENT_STATUSES)[number];
 type EventStatusFilter = "All" | EventStatus;
 type ProgressStatus = "Preparation" | "In Progress" | "Completed";
 
-const NEXT_STEP: Partial<
-  Record<EventStatus, { status: ProgressStatus; label: string }>
-> = {
-  Confirmed: { status: "Preparation", label: "Start preparation" },
-  Preparation: { status: "In Progress", label: "Move to In Progress" },
-  "In Progress": { status: "Completed", label: "Mark completed" },
+const NEXT_STATUS: Partial<Record<EventStatus, ProgressStatus>> = {
+  Confirmed: "Preparation",
+  Preparation: "In Progress",
+  "In Progress": "Completed",
 };
 
 const selectClass =
@@ -279,7 +274,7 @@ export function ManagerEvents() {
             const eventStatus = isEventStatus(booking.status)
               ? booking.status
               : null;
-            const nextStep = eventStatus ? NEXT_STEP[eventStatus] : undefined;
+            const nextStatus = eventStatus ? NEXT_STATUS[eventStatus] : undefined;
             const isProgressing = progressingId === booking._id;
 
             return (
@@ -287,37 +282,47 @@ export function ManagerEvents() {
                 key={booking._id}
                 booking={booking}
                 actions={
-                  nextStep ? (
-                    <Button
-                      type="button"
-                      variant={
-                        nextStep.status === "Completed" ? "default" : "outline"
-                      }
-                      size="sm"
-                      disabled={progressingId !== null}
-                      onClick={() => {
-                        if (nextStep.status === "Completed") {
-                          setCompleteTarget(booking);
-                        } else {
-                          void progressBooking(booking, nextStep.status);
-                        }
-                      }}
-                    >
-                      {isProgressing ? (
-                        <Spinner size="sm" className="text-current" />
-                      ) : nextStep.status === "Preparation" ? (
-                        <UtensilsCrossed aria-hidden="true" />
-                      ) : nextStep.status === "In Progress" ? (
-                        <Play aria-hidden="true" />
-                      ) : (
-                        <CheckCircle2 aria-hidden="true" />
-                      )}
-                      {nextStep.label}
-                    </Button>
-                  ) : eventStatus === "Completed" ? (
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Event completed
-                    </p>
+                  eventStatus ? (
+                    nextStatus ? (
+                      <div className="flex items-center gap-2">
+                        <label
+                          htmlFor={`event-status-${booking._id}`}
+                          className="sr-only"
+                        >
+                          Update status for {booking.eventType}
+                        </label>
+                        <select
+                          id={`event-status-${booking._id}`}
+                          value={eventStatus}
+                          disabled={progressingId !== null}
+                          onChange={(event) => {
+                            const value = event.target.value as EventStatus;
+                            if (value === eventStatus) return;
+                            if (value === "Completed") {
+                              setCompleteTarget(booking);
+                            } else {
+                              void progressBooking(
+                                booking,
+                                value as ProgressStatus,
+                              );
+                            }
+                          }}
+                          className="h-9 rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground shadow-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <option value={eventStatus}>
+                            {eventStatus} (current)
+                          </option>
+                          <option value={nextStatus}>
+                            Move to {nextStatus}
+                          </option>
+                        </select>
+                        {isProgressing && <Spinner size="sm" />}
+                      </div>
+                    ) : (
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Event completed
+                      </p>
+                    )
                   ) : undefined
                 }
               />
