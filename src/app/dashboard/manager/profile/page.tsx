@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
-import { ProfileView } from "@/components/dashboard/ProfileView";
+import { ManagerProfile } from "@/components/dashboard/ManagerProfile";
 
 export const metadata: Metadata = {
-  title: "Profile",
+  title: "Business Profile",
 };
 
 export const instant = false;
 
 export default function ManagerProfilePage() {
-  return (
-    <div className="space-y-6">
-      <DashboardPageHeader
-        role="manager"
-        title="Profile"
-        description="Review the account details tied to your CaterPro manager workspace."
-      />
-      <ProfileView role="manager" />
-    </div>
-  );
+  return <ManagerProfile />;
 }
