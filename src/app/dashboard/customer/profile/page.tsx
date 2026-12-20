@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
-import { ProfileView } from "@/components/dashboard/ProfileView";
+import { CustomerProfile } from "@/components/dashboard/CustomerProfile";
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -14,9 +14,9 @@ export default function CustomerProfilePage() {
       <DashboardPageHeader
         role="customer"
         title="Profile"
-        description="Review the account details tied to your CaterPro customer workspace."
+        description="Review the account details and booking activity tied to your CaterPro customer workspace."
       />
-      <ProfileView role="customer" />
+      <CustomerProfile />
     </div>
   );
 }

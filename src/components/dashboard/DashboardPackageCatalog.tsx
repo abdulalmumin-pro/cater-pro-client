@@ -111,6 +111,19 @@ export function CustomerPackages() {
           <Link href="/dashboard/customer/bookings">My bookings</Link>
         </Button>
       }
+      notice={
+        <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-muted-foreground">
+          <Info
+            className="mt-0.5 size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <p>
+            Open any package to review its full menu and send a booking
+            request. No payment is required when you book &mdash; full payment
+            becomes available once your event is marked Completed.
+          </p>
+        </div>
+      }
     />
   );
 }
