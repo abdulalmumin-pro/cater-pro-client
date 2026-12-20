@@ -4,9 +4,13 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   CalendarCheck,
+  CalendarDays,
+  MapPin,
   RotateCcw,
   Search,
+  Users,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,11 +20,13 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/shared/Skeleton";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { useBookings } from "@/hooks/useBookings";
 import { useDebounce } from "@/hooks/useDebounce";
 import { api } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/data";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import { BOOKING_STATUSES, type Booking, type BookingStatus } from "@/types";
 
 const selectClass =
@@ -31,10 +37,38 @@ type StatusFilter = "All" | BookingStatus;
 function BookingsSkeleton() {
   return (
     <div className="space-y-3" aria-label="Loading bookings" aria-busy="true">
+      <Skeleton className="hidden h-72 w-full rounded-2xl md:block" />
       {Array.from({ length: 3 }).map((_, index) => (
-        <Skeleton key={index} className="h-44 w-full rounded-2xl" />
+        <Skeleton
+          key={index}
+          className="h-44 w-full rounded-2xl md:hidden"
+        />
       ))}
     </div>
+  );
+}
+
+function CancelBookingButton({
+  booking,
+  onSelect,
+}: {
+  booking: Booking;
+  onSelect: (booking: Booking) => void;
+}) {
+  if (booking.status !== "Pending") return null;
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+      aria-label={`Cancel pending booking request for ${booking.packageSnapshot?.name ?? "this package"}`}
+      onClick={() => onSelect(booking)}
+    >
+      <XCircle aria-hidden="true" />
+      Cancel request
+    </Button>
   );
 }
 
@@ -55,6 +89,7 @@ export function CustomerBookings() {
       if (!debouncedSearch) return true;
 
       const haystack = [
+        booking._id,
         booking.packageSnapshot?.name ?? "",
         booking.eventType,
         booking.location,
@@ -219,29 +254,151 @@ export function CustomerBookings() {
         )}
 
       {state.status === "success" && filteredBookings.length > 0 && (
-        <div className="space-y-4">
-          {filteredBookings.map((booking) => (
-            <BookingListItem
-              key={booking._id}
-              booking={booking}
-              href={`/dashboard/customer/bookings/${booking._id}`}
-              actions={
-                booking.status === "Pending" ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setCancelTarget(booking)}
-                  >
-                    <XCircle aria-hidden="true" />
-                    Cancel request
-                  </Button>
-                ) : undefined
-              }
-            />
-          ))}
-        </div>
+        <>
+          {/* Desktop table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-xs md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[920px] text-left text-sm">
+                <caption className="sr-only">
+                  Your catering booking requests with event details, statuses,
+                  and available actions.
+                </caption>
+                <thead>
+                  <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                    <th scope="col" className="py-3 pr-4 pl-5 font-semibold">
+                      Package &amp; event
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Event date
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Venue &amp; guests
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold"
+                    >
+                      Total
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-3 pr-5 pl-4 text-right font-semibold"
+                    >
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {filteredBookings.map((booking) => {
+                    const detailsHref = `/dashboard/customer/bookings/${booking._id}`;
+                    return (
+                      <tr
+                        key={booking._id}
+                        className="align-middle transition-colors hover:bg-background/40"
+                      >
+                        <td className="py-4 pr-4 pl-5">
+                          <div className="min-w-0 max-w-[260px]">
+                            <Link
+                              href={detailsHref}
+                              className="truncate font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                            >
+                              {booking.packageSnapshot?.name ??
+                                "Catering package"}
+                            </Link>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {booking.eventType}
+                            </p>
+                            <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                              #{booking._id.slice(-8).toUpperCase()}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarDays
+                              className="size-3.5 shrink-0 text-primary"
+                              aria-hidden="true"
+                            />
+                            {formatDate(booking.eventDate)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="max-w-[220px]">
+                            <p className="flex items-center gap-1.5 truncate text-muted-foreground">
+                              <MapPin
+                                className="size-3.5 shrink-0 text-primary"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">
+                                {booking.location || "Venue not set"}
+                              </span>
+                            </p>
+                            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <Users
+                                className="size-3.5 shrink-0 text-primary"
+                                aria-hidden="true"
+                              />
+                              {formatNumber(booking.guestCount)} guests
+                            </p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-right font-semibold whitespace-nowrap text-foreground">
+                          {formatCurrency(booking.totalAmount)}
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="flex flex-wrap gap-1.5">
+                            <StatusBadge status={booking.status} />
+                            <StatusBadge
+                              status={booking.paymentStatus}
+                              kind="payment"
+                            />
+                          </div>
+                        </td>
+                        <td className="py-4 pr-5 pl-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <CancelBookingButton
+                              booking={booking}
+                              onSelect={setCancelTarget}
+                            />
+                            <Button asChild variant="outline" size="sm">
+                              <Link
+                                href={detailsHref}
+                                aria-label={`View booking details for ${booking.packageSnapshot?.name ?? "booking"}`}
+                              >
+                                View
+                                <ArrowUpRight aria-hidden="true" />
+                              </Link>
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile cards */}
+          <div className="space-y-4 md:hidden">
+            {filteredBookings.map((booking) => (
+              <BookingListItem
+                key={booking._id}
+                booking={booking}
+                href={`/dashboard/customer/bookings/${booking._id}`}
+                actions={
+                  <CancelBookingButton
+                    booking={booking}
+                    onSelect={setCancelTarget}
+                  />
+                }
+              />
+            ))}
+          </div>
+        </>
       )}
 
       <ConfirmDialog
