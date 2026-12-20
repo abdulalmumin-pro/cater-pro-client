@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { FormField } from "@/components/auth/FormField";
+import { ImageUploadField } from "@/components/packages/ImageUploadField";
+import { PackagePreviewPanel } from "@/components/packages/PackagePreviewCard";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Spinner } from "@/components/shared/Spinner";
 import { Button } from "@/components/ui/button";
@@ -182,6 +184,11 @@ export function PackageForm({
     name: "menuItems",
   });
 
+  const watchedValues = useWatch({
+    control,
+    defaultValue: defaultValues,
+  });
+
   useEffect(() => {
     reset(defaultValues);
   }, [defaultValues, reset]);
@@ -326,417 +333,445 @@ export function PackageForm({
       aria-busy={isSubmitting}
       className="space-y-6"
     >
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <div className="mb-5">
-          <h2 className="font-heading text-xl font-semibold text-foreground">
-            Package details
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Give customers a clear picture of the menu and the occasion it
-            suits.
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <FormField
-              id="package-name"
-              label="Package name"
-              placeholder="e.g. Royal Wedding Feast"
-              error={errors.name?.message}
-              disabled={isSubmitting}
-              {...register("name")}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="package-category"
-              className="block text-sm font-medium text-foreground"
-            >
-              Category
-            </label>
-            <select
-              id="package-category"
-              aria-invalid={errors.categoryId ? true : undefined}
-              aria-describedby={
-                errors.categoryId ? "package-category-error" : undefined
-              }
-              disabled={isSubmitting}
-              className={cn(
-                selectFieldClass,
-                errors.categoryId &&
-                  "border-destructive focus:border-destructive focus:ring-destructive/20",
-              )}
-              {...register("categoryId")}
-            >
-              <option value="">Select a category</option>
-              {categories.map((category) => (
-                <option key={category._id} value={category._id}>
-                  {category.name}
-                </option>
-              ))}
-              {categorySelectValue && (
-                <option value={categorySelectValue}>
-                  {categorySelectValue}
-                </option>
-              )}
-            </select>
-            {errors.categoryId && (
-              <p
-                id="package-category-error"
-                role="alert"
-                className="text-sm font-medium text-destructive"
-              >
-                {errors.categoryId.message}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+            <div className="mb-5">
+              <h2 className="font-heading text-xl font-semibold text-foreground">
+                Package details
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Give customers a clear picture of the menu and the occasion it
+                suits.
               </p>
-            )}
-          </div>
+            </div>
 
-          <FormField
-            id="package-image"
-            label="Cover image URL"
-            placeholder="https://..."
-            error={errors.image?.message}
-            hint="Optional. Use a public image URL."
-            disabled={isSubmitting}
-            {...register("image")}
-          />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FormField
+                  id="package-name"
+                  label="Package name"
+                  placeholder="e.g. Royal Wedding Feast"
+                  error={errors.name?.message}
+                  disabled={isSubmitting}
+                  {...register("name")}
+                />
+              </div>
 
-          <div className="space-y-1.5 sm:col-span-2">
-            <label
-              htmlFor="package-description"
-              className="block text-sm font-medium text-foreground"
-            >
-              Description
-            </label>
-            <textarea
-              id="package-description"
-              rows={4}
-              placeholder="Describe the experience, servings, and occasion..."
-              aria-invalid={errors.description ? true : undefined}
-              aria-describedby={
-                errors.description ? "package-description-error" : undefined
-              }
-              disabled={isSubmitting}
-              className={cn(
-                textareaFieldClass,
-                errors.description &&
-                  "border-destructive focus:border-destructive focus:ring-destructive/20",
-              )}
-              {...register("description")}
-            />
-            {errors.description && (
-              <p
-                id="package-description-error"
-                role="alert"
-                className="text-sm font-medium text-destructive"
-              >
-                {errors.description.message}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <div className="mb-5">
-          <h2 className="font-heading text-xl font-semibold text-foreground">
-            Pricing &amp; availability
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Booking totals are calculated by the server from this per-person
-            price.
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField
-            id="package-price"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            label="Price per person (BDT)"
-            placeholder="e.g. 950"
-            error={errors.pricePerPerson?.message}
-            disabled={isSubmitting}
-            {...register("pricePerPerson")}
-          />
-
-          <FormField
-            id="package-min-guests"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            step={1}
-            label="Minimum guests"
-            placeholder="e.g. 50"
-            error={errors.minGuests?.message}
-            disabled={isSubmitting}
-            {...register("minGuests")}
-          />
-
-          <div className="space-y-1.5 sm:col-span-2">
-            <label
-              htmlFor="package-additional-info"
-              className="block text-sm font-medium text-foreground"
-            >
-              Additional information
-            </label>
-            <textarea
-              id="package-additional-info"
-              rows={3}
-              placeholder="Setup notes, service duration, or customisation options..."
-              aria-invalid={errors.additionalInfo ? true : undefined}
-              aria-describedby={
-                errors.additionalInfo
-                  ? "package-additional-info-error"
-                  : undefined
-              }
-              disabled={isSubmitting}
-              className={cn(
-                textareaFieldClass,
-                errors.additionalInfo &&
-                  "border-destructive focus:border-destructive focus:ring-destructive/20",
-              )}
-              {...register("additionalInfo")}
-            />
-            {errors.additionalInfo && (
-              <p
-                id="package-additional-info-error"
-                role="alert"
-                className="text-sm font-medium text-destructive"
-              >
-                {errors.additionalInfo.message}
-              </p>
-            )}
-          </div>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              disabled={isSubmitting}
-              {...register("isActive")}
-            />
-            <span>
-              <span className="block text-sm font-medium text-foreground">
-                Active
-              </span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                Active packages are visible to customers browsing CaterPro.
-              </span>
-            </span>
-          </label>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              disabled={isSubmitting}
-              {...register("isFeatured")}
-            />
-            <span>
-              <span className="block text-sm font-medium text-foreground">
-                Featured
-              </span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                Featured packages can appear on the home page.
-              </span>
-            </span>
-          </label>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-heading text-xl font-semibold text-foreground">
-              Menu items
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Add the dishes included in this catering package.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={addMenuItem}
-            disabled={isSubmitting}
-          >
-            <Plus aria-hidden="true" />
-            Add menu item
-          </Button>
-        </div>
-
-        {menuFields.length === 0 ? (
-          <div className="mt-5 rounded-xl border border-dashed border-border bg-background/50 px-4 py-8 text-center">
-            <p className="text-sm font-medium text-foreground">
-              No menu items added yet
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              You can create the package now and add dishes later, or add them
-              here.
-            </p>
-          </div>
-        ) : (
-          <ol className="mt-5 space-y-4">
-            {menuFields.map((field, index) => {
-              const itemErrors = errors.menuItems?.[index];
-
-              return (
-                <li
-                  key={field.id}
-                  className="rounded-xl border border-border bg-background/50 p-4"
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="package-category"
+                  className="block text-sm font-medium text-foreground"
                 >
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-foreground">
-                      Menu item {index + 1}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove menu item ${index + 1}`}
-                      onClick={() => removeMenuItem(index)}
-                      disabled={isSubmitting}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  Category
+                </label>
+                <select
+                  id="package-category"
+                  aria-invalid={errors.categoryId ? true : undefined}
+                  aria-describedby={
+                    errors.categoryId ? "package-category-error" : undefined
+                  }
+                  disabled={isSubmitting}
+                  className={cn(
+                    selectFieldClass,
+                    errors.categoryId &&
+                      "border-destructive focus:border-destructive focus:ring-destructive/20",
+                  )}
+                  {...register("categoryId")}
+                >
+                  <option value="">Select a category</option>
+                  {categories.map((category) => (
+                    <option key={category._id} value={category._id}>
+                      {category.name}
+                    </option>
+                  ))}
+                  {categorySelectValue && (
+                    <option value={categorySelectValue}>
+                      {categorySelectValue}
+                    </option>
+                  )}
+                </select>
+                {errors.categoryId && (
+                  <p
+                    id="package-category-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {errors.categoryId.message}
+                  </p>
+                )}
+              </div>
+
+              <Controller
+                control={control}
+                name="image"
+                render={({ field }) => (
+                  <ImageUploadField
+                    id="package-image"
+                    label="Cover image"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    error={errors.image?.message}
+                    hint="Optional. Upload an image or paste a public image URL."
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="package-description"
+                  className="block text-sm font-medium text-foreground"
+                >
+                  Description
+                </label>
+                <textarea
+                  id="package-description"
+                  rows={4}
+                  placeholder="Describe the experience, servings, and occasion..."
+                  aria-invalid={errors.description ? true : undefined}
+                  aria-describedby={
+                    errors.description ? "package-description-error" : undefined
+                  }
+                  disabled={isSubmitting}
+                  className={cn(
+                    textareaFieldClass,
+                    errors.description &&
+                      "border-destructive focus:border-destructive focus:ring-destructive/20",
+                  )}
+                  {...register("description")}
+                />
+                {errors.description && (
+                  <p
+                    id="package-description-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {errors.description.message}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+            <div className="mb-5">
+              <h2 className="font-heading text-xl font-semibold text-foreground">
+                Pricing &amp; availability
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Booking totals are calculated by the server from this per-person
+                price.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                id="package-price"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                label="Price per person (BDT)"
+                placeholder="e.g. 950"
+                error={errors.pricePerPerson?.message}
+                disabled={isSubmitting}
+                {...register("pricePerPerson")}
+              />
+
+              <FormField
+                id="package-min-guests"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                label="Minimum guests"
+                placeholder="e.g. 50"
+                error={errors.minGuests?.message}
+                disabled={isSubmitting}
+                {...register("minGuests")}
+              />
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <label
+                  htmlFor="package-additional-info"
+                  className="block text-sm font-medium text-foreground"
+                >
+                  Additional information
+                </label>
+                <textarea
+                  id="package-additional-info"
+                  rows={3}
+                  placeholder="Setup notes, service duration, or customisation options..."
+                  aria-invalid={errors.additionalInfo ? true : undefined}
+                  aria-describedby={
+                    errors.additionalInfo
+                      ? "package-additional-info-error"
+                      : undefined
+                  }
+                  disabled={isSubmitting}
+                  className={cn(
+                    textareaFieldClass,
+                    errors.additionalInfo &&
+                      "border-destructive focus:border-destructive focus:ring-destructive/20",
+                  )}
+                  {...register("additionalInfo")}
+                />
+                {errors.additionalInfo && (
+                  <p
+                    id="package-additional-info-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {errors.additionalInfo.message}
+                  </p>
+                )}
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  disabled={isSubmitting}
+                  {...register("isActive")}
+                />
+                <span>
+                  <span className="block text-sm font-medium text-foreground">
+                    Active
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    Active packages are visible to customers browsing CaterPro.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  disabled={isSubmitting}
+                  {...register("isFeatured")}
+                />
+                <span>
+                  <span className="block text-sm font-medium text-foreground">
+                    Featured
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                    Featured packages can appear on the home page.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-xl font-semibold text-foreground">
+                  Menu items
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Add the dishes included in this catering package.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addMenuItem}
+                disabled={isSubmitting}
+              >
+                <Plus aria-hidden="true" />
+                Add menu item
+              </Button>
+            </div>
+
+            {menuFields.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-dashed border-border bg-background/50 px-4 py-8 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No menu items added yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  You can create the package now and add dishes later, or add them
+                  here.
+                </p>
+              </div>
+            ) : (
+              <ol className="mt-5 space-y-4">
+                {menuFields.map((field, index) => {
+                  const itemErrors = errors.menuItems?.[index];
+
+                  return (
+                    <li
+                      key={field.id}
+                      className="rounded-xl border border-border bg-background/50 p-4"
                     >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <FormField
-                      id={`menu-item-name-${index}`}
-                      label="Dish name"
-                      placeholder="e.g. Kacchi Biryani"
-                      error={itemErrors?.name?.message}
-                      disabled={isSubmitting}
-                      {...register(`menuItems.${index}.name`)}
-                    />
-
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor={`menu-item-category-${index}`}
-                        className="block text-sm font-medium text-foreground"
-                      >
-                        Food category
-                      </label>
-                      <select
-                        id={`menu-item-category-${index}`}
-                        disabled={isSubmitting}
-                        className={cn(
-                          selectFieldClass,
-                          itemErrors?.foodCategory &&
-                            "border-destructive focus:border-destructive focus:ring-destructive/20",
-                        )}
-                        {...register(`menuItems.${index}.foodCategory`)}
-                      >
-                        {FOOD_CATEGORIES.map((category) => (
-                          <option key={category} value={category}>
-                            {category}
-                          </option>
-                        ))}
-                      </select>
-                      {itemErrors?.foodCategory?.message && (
-                        <p
-                          role="alert"
-                          className="text-sm font-medium text-destructive"
-                        >
-                          {itemErrors.foodCategory.message}
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <p className="text-sm font-semibold text-foreground">
+                          Menu item {index + 1}
                         </p>
-                      )}
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <FormField
-                        id={`menu-item-image-${index}`}
-                        label="Dish image URL"
-                        placeholder="https://..."
-                        error={itemErrors?.image?.message}
-                        hint="Optional."
-                        disabled={isSubmitting}
-                        {...register(`menuItems.${index}.image`)}
-                      />
-                    </div>
-
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <label
-                        htmlFor={`menu-item-description-${index}`}
-                        className="block text-sm font-medium text-foreground"
-                      >
-                        Dish description
-                      </label>
-                      <textarea
-                        id={`menu-item-description-${index}`}
-                        rows={2}
-                        placeholder="Ingredients, preparation style, or serving notes..."
-                        aria-invalid={
-                          itemErrors?.description ? true : undefined
-                        }
-                        aria-describedby={
-                          itemErrors?.description
-                            ? `menu-item-description-${index}-error`
-                            : undefined
-                        }
-                        disabled={isSubmitting}
-                        className={cn(
-                          textareaFieldClass,
-                          itemErrors?.description &&
-                            "border-destructive focus:border-destructive focus:ring-destructive/20",
-                        )}
-                        {...register(`menuItems.${index}.description`)}
-                      />
-                      {itemErrors?.description && (
-                        <p
-                          id={`menu-item-description-${index}-error`}
-                          role="alert"
-                          className="text-sm font-medium text-destructive"
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove menu item ${index + 1}`}
+                          onClick={() => removeMenuItem(index)}
+                          disabled={isSubmitting}
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                         >
-                          {itemErrors.description.message}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </div>
 
-        {errors.menuItems?.message && (
-          <p role="alert" className="mt-3 text-sm font-medium text-destructive">
-            {errors.menuItems.message}
-          </p>
-        )}
-      </section>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <FormField
+                          id={`menu-item-name-${index}`}
+                          label="Dish name"
+                          placeholder="e.g. Kacchi Biryani"
+                          error={itemErrors?.name?.message}
+                          disabled={isSubmitting}
+                          {...register(`menuItems.${index}.name`)}
+                        />
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => router.push("/dashboard/manager/packages")}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? (
-            <Spinner size="sm" className="text-primary-foreground" />
-          ) : (
-            <Save aria-hidden="true" />
-          )}
-          {isSubmitting
-            ? mode === "create"
-              ? "Creating package..."
-              : "Saving changes..."
-            : mode === "create"
-              ? "Create package"
-              : "Save changes"}
-        </Button>
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor={`menu-item-category-${index}`}
+                            className="block text-sm font-medium text-foreground"
+                          >
+                            Food category
+                          </label>
+                          <select
+                            id={`menu-item-category-${index}`}
+                            disabled={isSubmitting}
+                            className={cn(
+                              selectFieldClass,
+                              itemErrors?.foodCategory &&
+                                "border-destructive focus:border-destructive focus:ring-destructive/20",
+                            )}
+                            {...register(`menuItems.${index}.foodCategory`)}
+                          >
+                            {FOOD_CATEGORIES.map((category) => (
+                              <option key={category} value={category}>
+                                {category}
+                              </option>
+                            ))}
+                          </select>
+                          {itemErrors?.foodCategory?.message && (
+                            <p
+                              role="alert"
+                              className="text-sm font-medium text-destructive"
+                            >
+                              {itemErrors.foodCategory.message}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <Controller
+                            control={control}
+                            name={`menuItems.${index}.image`}
+                            render={({ field }) => (
+                              <ImageUploadField
+                                id={`menu-item-image-${index}`}
+                                label="Dish image"
+                                value={field.value ?? ""}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                name={field.name}
+                                error={itemErrors?.image?.message}
+                                hint="Optional."
+                                disabled={isSubmitting}
+                                compact
+                              />
+                            )}
+                          />
+                        </div>
+
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <label
+                            htmlFor={`menu-item-description-${index}`}
+                            className="block text-sm font-medium text-foreground"
+                          >
+                            Dish description
+                          </label>
+                          <textarea
+                            id={`menu-item-description-${index}`}
+                            rows={2}
+                            placeholder="Ingredients, preparation style, or serving notes..."
+                            aria-invalid={
+                              itemErrors?.description ? true : undefined
+                            }
+                            aria-describedby={
+                              itemErrors?.description
+                                ? `menu-item-description-${index}-error`
+                                : undefined
+                            }
+                            disabled={isSubmitting}
+                            className={cn(
+                              textareaFieldClass,
+                              itemErrors?.description &&
+                                "border-destructive focus:border-destructive focus:ring-destructive/20",
+                            )}
+                            {...register(`menuItems.${index}.description`)}
+                          />
+                          {itemErrors?.description && (
+                            <p
+                              id={`menu-item-description-${index}-error`}
+                              role="alert"
+                              className="text-sm font-medium text-destructive"
+                            >
+                              {itemErrors.description.message}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {errors.menuItems?.message && (
+              <p role="alert" className="mt-3 text-sm font-medium text-destructive">
+                {errors.menuItems.message}
+              </p>
+            )}
+          </section>
+
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push("/dashboard/manager/packages")}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <Spinner size="sm" className="text-primary-foreground" />
+              ) : (
+                <Save aria-hidden="true" />
+              )}
+              {isSubmitting
+                ? mode === "create"
+                  ? "Creating package..."
+                  : "Saving changes..."
+                : mode === "create"
+                  ? "Create package"
+                  : "Save changes"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="min-w-0 xl:sticky xl:top-6">
+          <PackagePreviewPanel
+            values={watchedValues}
+            categories={categories}
+          />
+        </div>
       </div>
     </form>
   );
