@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
-import { PaymentResult } from "@/components/shared/PaymentResult";
+import { Suspense } from "react";
+import { PaymentVerification } from "@/components/payment/PaymentVerification";
+import { PaymentVerifying } from "@/components/payment/PaymentVerifying";
 
 export const metadata: Metadata = {
   title: "Payment Failed",
-  description: "Your CaterPro payment could not be completed.",
+  description: "Verify your CaterPro booking payment result.",
   robots: { index: false, follow: false },
 };
 
 export default function PaymentFailPage() {
-  return <PaymentResult variant="fail" />;
+  return (
+    <Suspense fallback={<PaymentVerifying />}>
+      <PaymentVerification outcome="fail" />
+    </Suspense>
+  );
 }

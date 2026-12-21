@@ -43,6 +43,7 @@ import {
   formatNumber,
 } from "@/lib/format";
 import { normalizeBooking } from "@/lib/normalizers";
+import { initiateBookingPayment } from "@/lib/payments";
 import { cn } from "@/lib/utils";
 import type { Booking, PaymentRecord } from "@/types";
 
@@ -65,11 +66,6 @@ const PROGRESS_STEPS = [
 
 const PAYMENT_METHODS = ["Card", "Mobile Banking", "Bank Transfer"] as const;
 type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-
-interface PayApiResponse {
-  success?: boolean;
-  message?: string;
-}
 
 function getPaymentTime(payment: PaymentRecord): number {
   const raw = payment.paidAt ?? payment.createdAt;
@@ -248,44 +244,29 @@ export function CustomerBookingDetails({
   }
 
   async function handlePayNow() {
-    if (state.status !== "success") return;
+    if (state.status !== "success" || isPaying) return;
 
     setIsPaying(true);
     try {
-      const response = await fetch(
-        `/api/customer/bookings/${encodeURIComponent(bookingId)}/pay`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ method: paymentMethod }),
-        },
+      const { gatewayUrl } = await initiateBookingPayment(
+        bookingId,
+        paymentMethod,
       );
-      const payload = (await response
-        .json()
-        .catch(() => null)) as PayApiResponse | null;
 
-      if (!response.ok || !payload?.success) {
+      if (!gatewayUrl) {
         throw new Error(
-          payload?.message ||
-            `Payment failed with status ${response.status}. Please try again.`,
+          "The payment gateway did not provide a redirect URL. Please try again.",
         );
       }
 
-      toast.success("Payment completed.", {
-        description: `${formatCurrency(state.booking.totalAmount)} paid for ${
-          state.booking.packageSnapshot?.name ?? "your booking"
-        }.`,
-      });
-      setPayOpen(false);
-      refresh();
+      window.location.assign(gatewayUrl);
     } catch (error) {
       toast.error(
         getApiErrorMessage(
           error,
-          "Unable to complete payment. Please try again.",
+          "Unable to start payment. Please try again.",
         ),
       );
-    } finally {
       setIsPaying(false);
     }
   }
@@ -823,8 +804,9 @@ export function CustomerBookingDetails({
             </fieldset>
 
             <p className="rounded-xl border border-border bg-background/60 p-3 text-xs leading-relaxed text-muted-foreground">
-              This records the payment against your booking immediately. No
-              real card details are collected in this workspace.
+              You&apos;ll be redirected to the payment gateway to complete the
+              full payment. Your booking is marked Paid only after the backend
+              verifies the gateway response.
             </p>
           </div>
 
@@ -841,7 +823,7 @@ export function CustomerBookingDetails({
                 <CreditCard aria-hidden="true" />
               )}
               {isPaying
-                ? "Processing..."
+                ? "Starting payment..."
                 : `Pay ${formatCurrency(booking.totalAmount)}`}
             </Button>
           </DialogFooter>
