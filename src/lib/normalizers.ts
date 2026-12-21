@@ -204,7 +204,7 @@ function normalizePaymentStatus(value: unknown): PaymentStatus {
   return match ?? "Unpaid";
 }
 
-function normalizePaymentRecord(
+export function normalizePaymentRecord(
   value: unknown,
   index: number,
 ): PaymentRecord | null {
@@ -214,6 +214,8 @@ function normalizePaymentRecord(
 
   const record = value as Record<string, unknown>;
   const id = getString(record, ["_id", "id"]);
+  const bookingId = getString(record, ["bookingId", "booking_id"]);
+  const managerId = getString(record, ["managerId", "manager_id"]);
   const amount = toFiniteNumber(record.amount);
   const method =
     getString(record, ["method", "paymentMethod", "gateway"]) ??
@@ -231,6 +233,8 @@ function normalizePaymentRecord(
 
   return {
     ...(id ? { _id: id } : { _id: `payment-${index}` }),
+    ...(bookingId ? { bookingId } : {}),
+    ...(managerId ? { managerId } : {}),
     amount: amount ?? 0,
     method,
     status: normalizePaymentStatus(record.status ?? "Paid"),

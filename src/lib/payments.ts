@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
-import { extractApiRecord } from "@/lib/data";
-import { PAYMENT_STATUSES, type PaymentStatus } from "@/types";
+import { extractApiList, extractApiRecord } from "@/lib/data";
+import { normalizePaymentRecord } from "@/lib/normalizers";
+import { PAYMENT_STATUSES, type PaymentRecord, type PaymentStatus } from "@/types";
 
 const TRANSACTION_ID_KEYS = [
   "transactionId",
@@ -227,4 +228,14 @@ export async function verifyBookingPayment(
     transactionId: extractTransactionId(payload) ?? transactionId,
     status: extractPaymentStatus(payload),
   };
+}
+
+export async function listCustomerPayments(): Promise<PaymentRecord[]> {
+  const payload = await api.get<unknown>("/payments/my", {
+    cache: "no-store",
+  });
+
+  return extractApiList(payload)
+    .map((item, index) => normalizePaymentRecord(item, index))
+    .filter((item): item is PaymentRecord => item !== null);
 }

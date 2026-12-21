@@ -78,6 +78,11 @@ export const dashboardNavItems: Record<DashboardRole, DashboardNavItem[]> = {
       icon: CalendarCheck,
     },
     {
+      label: "Payments",
+      href: "/dashboard/customer/payments",
+      icon: Wallet,
+    },
+    {
       label: "Browse Packages",
       href: "/dashboard/customer/packages",
       icon: UtensilsCrossed,

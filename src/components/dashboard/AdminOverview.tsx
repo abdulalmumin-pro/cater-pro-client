@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -13,63 +13,35 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import {
-  Bar,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Line,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { AwaitingPaymentList } from "@/components/dashboard/AwaitingPaymentList";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { BookingStatusMixChart } from "@/components/dashboard/charts/BookingStatusMixChart";
+import { ChartEmptyState } from "@/components/dashboard/charts/ChartEmptyState";
+import { MonthlyRevenueChart } from "@/components/dashboard/charts/MonthlyRevenueChart";
+import { STATUS_COLORS } from "@/components/dashboard/charts/chart-utils";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { useAdminStats } from "@/hooks/useStats";
 import { adminApi } from "@/lib/admin-api";
 import { getApiErrorMessage } from "@/lib/data";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import type { BookingStatus } from "@/types";
-import type {
-  AdminMonthlyPoint,
-  AdminOverviewData,
-  AdminOverviewStats,
-} from "@/types/admin";
+import type { AdminBooking } from "@/types/admin";
+import type { AdminStats } from "@/types/stats";
 
-type OverviewState =
+type RecentBookingsState =
   | { status: "loading" }
-  | { status: "success"; overview: AdminOverviewData }
+  | { status: "success"; bookings: AdminBooking[] }
   | { status: "error"; message: string };
 
-const STATUS_COLORS: Record<BookingStatus, string> = {
-  Pending: "#8a5a00",
-  Confirmed: "#166534",
-  Preparation: "#1d4ed8",
-  "In Progress": "#6d28d9",
-  Completed: "#0f766e",
-  Rejected: "#b42318",
-  Cancelled: "#6b5a4e",
-};
-
-const tooltipStyle = {
-  borderRadius: 12,
-  borderColor: "#e6d8c8",
-  background: "#fffdf9",
-  color: "#231a14",
-  fontSize: 12,
-} as const;
-
-function formatCompactCurrency(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
-  return String(value);
-}
+const ACTIVE_BOOKING_STATUSES: BookingStatus[] = [
+  "Confirmed",
+  "Preparation",
+  "In Progress",
+];
 
 function OverviewSkeleton() {
   return (
@@ -83,6 +55,7 @@ function OverviewSkeleton() {
         <Skeleton className="h-80 w-full rounded-2xl" />
         <Skeleton className="h-80 w-full rounded-2xl" />
       </div>
+      <Skeleton className="h-64 w-full rounded-2xl" />
       <div className="grid gap-5 xl:grid-cols-2">
         <Skeleton className="h-72 w-full rounded-2xl" />
         <Skeleton className="h-72 w-full rounded-2xl" />
@@ -91,20 +64,16 @@ function OverviewSkeleton() {
   );
 }
 
-function ChartEmptyState({ message }: { message: string }) {
-  return (
-    <div className="mt-5 flex h-60 items-center justify-center rounded-xl border border-dashed border-border bg-background/50 px-4 text-center text-sm text-muted-foreground">
-      {message}
-    </div>
-  );
-}
-
-function buildStatCards(stats: AdminOverviewStats) {
+function buildStatCards(
+  stats: AdminStats,
+  pendingBookings: number,
+  activeBookings: number,
+) {
   return [
     {
       title: "Total revenue",
-      value: formatCurrency(stats.paidRevenue),
-      description: `${formatNumber(stats.paidBookings)} paid booking${stats.paidBookings === 1 ? "" : "s"} across the platform.`,
+      value: formatCurrency(stats.totalRevenue),
+      description: "Verified paid payments across all managers.",
       icon: Wallet,
       tone: "success" as const,
       href: "/dashboard/admin/transactions",
@@ -112,7 +81,7 @@ function buildStatCards(stats: AdminOverviewStats) {
     {
       title: "Total bookings",
       value: formatNumber(stats.totalBookings),
-      description: `${formatNumber(stats.pendingBookings)} pending · ${formatNumber(stats.activeBookings)} active · ${formatNumber(stats.completedBookings)} completed.`,
+      description: `${formatNumber(pendingBookings)} pending · ${formatNumber(activeBookings)} active · ${formatNumber(stats.completedEvents)} completed.`,
       icon: CalendarCheck,
       tone: "primary" as const,
       href: "/dashboard/admin/bookings",
@@ -128,23 +97,23 @@ function buildStatCards(stats: AdminOverviewStats) {
     {
       title: "Managers",
       value: formatNumber(stats.totalManagers),
-      description: `${formatNumber(stats.activeManagers)} active manager account${stats.activeManagers === 1 ? "" : "s"}.`,
+      description: "Catering manager accounts across the platform.",
       icon: UserCog,
       tone: "primary" as const,
       href: "/dashboard/admin/managers",
     },
     {
-      title: "Active packages",
-      value: formatNumber(stats.activePackages),
-      description: `${formatNumber(stats.totalPackages)} package${stats.totalPackages === 1 ? "" : "s"} across ${formatNumber(stats.totalCategories)} categor${stats.totalCategories === 1 ? "y" : "ies"}.`,
+      title: "Packages",
+      value: formatNumber(stats.totalPackages),
+      description: "Packages stored across all managers.",
       icon: Package,
       tone: "success" as const,
       href: "/dashboard/admin/packages",
     },
     {
       title: "Awaiting payment",
-      value: formatNumber(stats.awaitingPaymentCount),
-      description: `${formatCurrency(stats.awaitingPaymentAmount)} outstanding from unpaid or failed bookings.`,
+      value: formatNumber(stats.awaitingPayment.count),
+      description: `${formatCurrency(stats.awaitingPayment.totalAmount)} outstanding from completed bookings.`,
       icon: Clock,
       tone: "warning" as const,
       href: "/dashboard/admin/transactions",
@@ -153,54 +122,50 @@ function buildStatCards(stats: AdminOverviewStats) {
 }
 
 export function AdminOverview() {
-  const [state, setState] = useState<OverviewState>({ status: "loading" });
-  const [refreshKey, setRefreshKey] = useState(0);
+  const { state: statsState, refresh: refreshStats } = useAdminStats();
+  const [recentState, setRecentState] = useState<RecentBookingsState>({
+    status: "loading",
+  });
+  const [recentAttempt, setRecentAttempt] = useState(0);
 
   const refresh = useCallback(() => {
-    setRefreshKey((current) => current + 1);
-  }, []);
+    refreshStats();
+    setRecentAttempt((current) => current + 1);
+  }, [refreshStats]);
 
   useEffect(() => {
     let active = true;
 
-    async function loadOverview() {
-      setState({ status: "loading" });
+    async function loadRecentBookings() {
+      setRecentState({ status: "loading" });
       try {
         const response = await adminApi.get<{
           success: boolean;
-          data: AdminOverviewData;
-        }>("/overview");
+          data: AdminBooking[];
+        }>("/bookings");
         if (!active) return;
-        setState({ status: "success", overview: response.data });
+        setRecentState({
+          status: "success",
+          bookings: response.data.slice(0, 5),
+        });
       } catch (error) {
         if (!active) return;
-        setState({
+        setRecentState({
           status: "error",
           message: getApiErrorMessage(
             error,
-            "We couldn't load the platform overview. Please try again.",
+            "We couldn't load recent bookings. Please try again.",
           ),
         });
       }
     }
 
-    void loadOverview();
+    void loadRecentBookings();
 
     return () => {
       active = false;
     };
-  }, [refreshKey]);
-
-  const statusData = useMemo(() => {
-    if (state.status !== "success") return [];
-    return state.overview.statusData
-      .filter((entry) => entry.count > 0)
-      .map((entry) => ({
-        name: entry.status,
-        value: entry.count,
-        color: STATUS_COLORS[entry.status],
-      }));
-  }, [state]);
+  }, [recentAttempt]);
 
   const header = (
     <DashboardPageHeader
@@ -218,7 +183,10 @@ export function AdminOverview() {
     />
   );
 
-  if (state.status === "loading") {
+  if (
+    statsState.status === "loading" ||
+    recentState.status === "loading"
+  ) {
     return (
       <div className="space-y-6">
         {header}
@@ -227,21 +195,47 @@ export function AdminOverview() {
     );
   }
 
-  if (state.status === "error") {
+  if (statsState.status === "error" || recentState.status === "error") {
+    const errorMessage =
+      statsState.status === "error"
+        ? statsState.message
+        : recentState.status === "error"
+          ? recentState.message
+          : "";
     return (
       <div className="space-y-6">
         {header}
         <ErrorState
           title="We couldn't load the platform overview"
-          description={state.message}
+          description={errorMessage}
           onRetry={refresh}
         />
       </div>
     );
   }
 
-  const { stats, monthly, recentBookings, topPackages } = state.overview;
-  const cards = buildStatCards(stats);
+  const stats = statsState.stats;
+  const recentBookings = recentState.bookings;
+  const statusCounts = new Map(
+    stats.bookingStatusDistribution.map((entry) => [
+      entry.status,
+      entry.count,
+    ]),
+  );
+  const pendingBookings = statusCounts.get("Pending") ?? 0;
+  const activeBookings = ACTIVE_BOOKING_STATUSES.reduce(
+    (total, status) => total + (statusCounts.get(status) ?? 0),
+    0,
+  );
+  const statusData = stats.bookingStatusDistribution
+    .filter((entry) => entry.count > 0)
+    .map((entry) => ({
+      name: entry.status,
+      value: entry.count,
+      color: STATUS_COLORS[entry.status],
+    }));
+  const cards = buildStatCards(stats, pendingBookings, activeBookings);
+  const topPackages = stats.topPackages;
 
   return (
     <div className="space-y-6">
@@ -266,99 +260,23 @@ export function AdminOverview() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-heading text-xl font-semibold text-foreground">
-                Revenue &amp; booking activity
+                Monthly revenue
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Paid revenue by event month and new bookings created over the
-                last six months.
+                Paid payment revenue across the platform over the last 12
+                months.
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-3 py-1 text-xs font-semibold text-success">
               <Wallet className="size-3.5" aria-hidden="true" />
-              {formatCurrency(stats.paidRevenue)} received
+              {formatCurrency(stats.totalRevenue)} received
             </span>
           </div>
 
           {stats.totalBookings === 0 ? (
-            <ChartEmptyState message="No booking activity yet. Monthly revenue and booking trends will appear once customers start booking packages." />
+            <ChartEmptyState message="No booking activity yet. Monthly revenue will appear once customers start booking and paying for packages." />
           ) : (
-            <div className="mt-5 h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={monthly}
-                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="#e6d8c8"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
-                  />
-                  <YAxis
-                    yAxisId="revenue"
-                    tickLine={false}
-                    axisLine={false}
-                    width={60}
-                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
-                    tickFormatter={(value) =>
-                      formatCompactCurrency(Number(value))
-                    }
-                  />
-                  <YAxis
-                    yAxisId="bookings"
-                    orientation="right"
-                    allowDecimals={false}
-                    tickLine={false}
-                    axisLine={false}
-                    width={32}
-                    tick={{ fill: "#6b5a4e", fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    labelFormatter={(label, payload) => {
-                      const point = payload?.[0]?.payload as
-                        | AdminMonthlyPoint
-                        | undefined;
-                      return point?.fullLabel ?? String(label);
-                    }}
-                    formatter={(value, name) => {
-                      if (name === "revenue") {
-                        return [formatCurrency(Number(value)), "Revenue"];
-                      }
-                      return [
-                        `${formatNumber(Number(value))} booking${Number(value) === 1 ? "" : "s"}`,
-                        "New bookings",
-                      ];
-                    }}
-                  />
-                  <Bar
-                    yAxisId="revenue"
-                    dataKey="revenue"
-                    name="revenue"
-                    fill="#b23a16"
-                    radius={[8, 8, 0, 0]}
-                    maxBarSize={40}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    yAxisId="bookings"
-                    type="monotone"
-                    dataKey="bookings"
-                    name="bookings"
-                    stroke="#166534"
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: "#166534" }}
-                    activeDot={{ r: 5 }}
-                    isAnimationActive={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+            <MonthlyRevenueChart data={stats.monthlyRevenue} />
           )}
         </section>
 
@@ -372,63 +290,20 @@ export function AdminOverview() {
             </p>
           </div>
 
-          {statusData.length === 0 ? (
-            <ChartEmptyState message="No booking status data yet. Incoming requests will be grouped here." />
-          ) : (
-            <div className="mt-5 grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={statusData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={56}
-                      outerRadius={88}
-                      paddingAngle={2}
-                      isAnimationActive={false}
-                    >
-                      {statusData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={tooltipStyle}
-                      formatter={(value, name) => [
-                        `${formatNumber(Number(value))} booking${Number(value) === 1 ? "" : "s"}`,
-                        String(name),
-                      ]}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-
-              <ul className="space-y-2.5">
-                {statusData.map((entry) => (
-                  <li
-                    key={entry.name}
-                    className="flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: entry.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-muted-foreground">
-                        {entry.name}
-                      </span>
-                    </span>
-                    <span className="font-semibold text-foreground">
-                      {formatNumber(entry.value)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <BookingStatusMixChart
+            data={statusData}
+            emptyMessage="No booking status data yet. Incoming requests will be grouped here."
+          />
         </section>
       </div>
+
+      <AwaitingPaymentList
+        summary={stats.awaitingPayment}
+        actionHref="/dashboard/admin/transactions"
+        actionLabel="View transactions"
+        description="Completed bookings across the platform whose full payment has not been confirmed yet."
+        emptyMessage="No completed bookings are awaiting payment right now."
+      />
 
       <div className="grid gap-5 xl:grid-cols-2">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
@@ -460,14 +335,14 @@ export function AdminOverview() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
-                      {booking.eventType} ·{" "}
+                      {booking.eventType} &middot;{" "}
                       {booking.packageSnapshot?.name ??
                         booking.packageName ??
                         "Catering package"}
                     </p>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {booking.customerName || "Customer"} ·{" "}
-                      {formatDate(booking.eventDate)} ·{" "}
+                      {booking.customerName || "Customer"} &middot;{" "}
+                      {formatDate(booking.eventDate)} &middot;{" "}
                       {formatCurrency(booking.totalAmount)}
                     </p>
                   </div>
@@ -508,7 +383,7 @@ export function AdminOverview() {
             <ol className="mt-4 space-y-2.5">
               {topPackages.map((pkg, index) => (
                 <li
-                  key={pkg.packageId || pkg.name}
+                  key={pkg.packageId || `${pkg.name}-${index}`}
                   className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3.5 py-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -521,7 +396,7 @@ export function AdminOverview() {
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {formatNumber(pkg.bookings)} booking
-                        {pkg.bookings === 1 ? "" : "s"} ·{" "}
+                        {pkg.bookings === 1 ? "" : "s"} &middot;{" "}
                         {formatCurrency(pkg.revenue)} paid
                       </p>
                     </div>

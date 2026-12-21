@@ -11,6 +11,7 @@ import {
   History,
   MapPin,
   ReceiptText,
+  RotateCcw,
   Users,
   UtensilsCrossed,
   XCircle,
@@ -34,6 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useCustomerPayments } from "@/hooks/usePayments";
 import { ApiError, api } from "@/lib/api";
 import { extractApiRecord, getApiErrorMessage } from "@/lib/data";
 import {
@@ -72,6 +74,25 @@ function getPaymentTime(payment: PaymentRecord): number {
   if (!raw) return 0;
   const time = new Date(raw).getTime();
   return Number.isNaN(time) ? 0 : time;
+}
+
+function mergePaymentHistory(history: PaymentRecord[]): PaymentRecord[] {
+  const seen = new Set<string>();
+  const merged: PaymentRecord[] = [];
+
+  for (const [index, payment] of history.entries()) {
+    const key = payment.transactionId
+      ? `txn:${payment.transactionId}`
+      : payment._id
+        ? `id:${payment._id}`
+        : `fallback:${payment.amount}:${payment.method}:${payment.createdAt ?? payment.paidAt ?? index}`;
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(payment);
+  }
+
+  return merged.sort((a, b) => getPaymentTime(b) - getPaymentTime(a));
 }
 
 function BookingProgressStepper({ status }: { status: Booking["status"] }) {
@@ -171,6 +192,8 @@ export function CustomerBookingDetails({
   const [payOpen, setPayOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Card");
   const [isPaying, setIsPaying] = useState(false);
+  const { state: paymentsState, refresh: refreshPayments } =
+    useCustomerPayments();
 
   const refresh = useCallback(() => {
     setRefreshKey((current) => current + 1);
@@ -333,11 +356,20 @@ export function CustomerBookingDetails({
     booking.status === "Completed" && booking.paymentStatus !== "Paid";
 
   const recordedHistory = booking.paymentHistory ?? [];
-  const paymentHistory: PaymentRecord[] =
-    recordedHistory.length > 0
-      ? [...recordedHistory].sort(
-          (a, b) => getPaymentTime(b) - getPaymentTime(a),
+  const liveHistory =
+    paymentsState.status === "success"
+      ? paymentsState.payments.filter(
+          (payment) =>
+            payment.bookingId?.toLowerCase() === booking._id.toLowerCase(),
         )
+      : [];
+  const mergedHistory = mergePaymentHistory([
+    ...liveHistory,
+    ...recordedHistory,
+  ]);
+  const paymentHistory: PaymentRecord[] =
+    mergedHistory.length > 0
+      ? mergedHistory
       : booking.paymentStatus === "Paid"
         ? [
             {
@@ -579,10 +611,38 @@ export function CustomerBookingDetails({
               Every payment transaction recorded for this booking.
             </p>
           </div>
-          <StatusBadge status={booking.paymentStatus} kind="payment" />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={booking.paymentStatus} kind="payment" />
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard/customer/payments">
+                <ReceiptText aria-hidden="true" />
+                All payments
+              </Link>
+            </Button>
+          </div>
         </div>
 
-        {paymentHistory.length === 0 ? (
+        {paymentHistory.length === 0 && paymentsState.status === "loading" ? (
+          <p className="mt-4 rounded-xl border border-dashed border-border bg-background/50 p-4 text-sm leading-relaxed text-muted-foreground">
+            Loading payment history...
+          </p>
+        ) : paymentHistory.length === 0 && paymentsState.status === "error" ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              We couldn&apos;t load payment transactions from the payment
+              service. {paymentsState.message}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={refreshPayments}
+            >
+              <RotateCcw aria-hidden="true" />
+              Retry
+            </Button>
+          </div>
+        ) : paymentHistory.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-border bg-background/50 p-4 text-sm leading-relaxed text-muted-foreground">
             No payment transactions yet. Payment can be completed once your
             event is marked Completed.

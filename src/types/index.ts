@@ -113,6 +113,8 @@ export interface BookingPackageSnapshot {
 
 export interface PaymentRecord {
   _id?: string;
+  bookingId?: string;
+  managerId?: string;
   amount: number;
   method: string;
   status: PaymentStatus;
