@@ -1,208 +1,262 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
-import { Bot, MessageCircle, Send, Sparkles, X } from "lucide-react";
+import {
+  AlertCircle,
+  Bot,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Sparkles,
+  X,
+} from "lucide-react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/shared/Spinner";
-import { api } from "@/lib/api";
-import { extractApiList } from "@/lib/data";
-import { normalizePackage } from "@/lib/normalizers";
+import { sendAssistantMessage, type AssistantChatTurn } from "@/lib/ai";
+import { getApiErrorMessage } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-interface ChatLink {
-  label: string;
-  href: string;
-}
+type ChatRole = "user" | "assistant";
 
 interface ChatMessage {
   id: string;
-  role: "assistant" | "user";
+  role: ChatRole;
   content: string;
-  links?: ChatLink[];
 }
 
-const quickPrompts = [
-  "Find wedding packages",
-  "How does payment work?",
-  "How do I book an event?",
+interface ChatError {
+  message: string;
+  text: string;
+  history: AssistantChatTurn[];
+}
+
+const WELCOME_ID = "caterpro-assistant-welcome";
+
+const STARTER_PROMPTS = [
+  "Plan a birthday party for 80 guests",
+  "I have a 40,000 BDT budget — what packages fit?",
+  "What's included in a wedding package?",
+  "How do booking and payment work?",
 ];
 
-const STOP_WORDS = new Set([
-  "a",
-  "an",
-  "and",
-  "are",
-  "can",
-  "catering",
-  "cater",
-  "do",
-  "event",
-  "events",
-  "find",
-  "for",
-  "from",
-  "get",
-  "give",
-  "help",
-  "i",
-  "in",
-  "is",
-  "it",
-  "me",
-  "my",
-  "need",
-  "of",
-  "on",
-  "or",
-  "package",
-  "packages",
-  "please",
-  "recommend",
-  "show",
-  "some",
-  "the",
-  "to",
-  "want",
-  "with",
-  "you",
-  "your",
-]);
+const WELCOME_MESSAGE =
+  "Hi! I'm the **CaterPro Assistant**. Tell me your event type, guest count, and budget, and I'll help you plan the menu and choose a package.";
 
 function makeId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function extractSearchKeywords(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter((word) => word.length > 1 && !STOP_WORDS.has(word))
-    .slice(0, 4);
+function toHistory(messages: ChatMessage[]): AssistantChatTurn[] {
+  return messages
+    .filter((message) => message.id !== WELCOME_ID)
+    .map(({ role, content }) => ({ role, content }));
 }
 
-async function buildReply(text: string): Promise<Omit<ChatMessage, "id" | "role">> {
-  const normalized = text.toLowerCase();
+interface AssistantMarkdownProps {
+  content: string;
+  onNavigate: () => void;
+}
 
-  if (
-    normalized.includes("pay") ||
-    normalized.includes("payment") ||
-    normalized.includes("advance") ||
-    normalized.includes("refund") ||
-    normalized.includes("price")
-  ) {
-    return {
-      content:
-        "CaterPro uses full payment only after a booking is marked Completed. There are no advances or partial payments. The estimated total is price per person × guest count, and the server confirms the final amount.",
-      links: [
-        { label: "Browse packages", href: "/packages" },
-        { label: "Go to dashboard", href: "/dashboard" },
-      ],
-    };
-  }
+function AssistantMarkdown({ content, onNavigate }: AssistantMarkdownProps) {
+  return (
+    <div className="min-w-0 break-words">
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          p: ({ children }) => (
+            <p className="mb-2 leading-relaxed last:mb-0">{children}</p>
+          ),
+          ul: ({ children }) => (
+            <ul className="mb-2 list-disc space-y-1 pl-4 last:mb-0">
+              {children}
+            </ul>
+          ),
+          ol: ({ children }) => (
+            <ol className="mb-2 list-decimal space-y-1 pl-4 last:mb-0">
+              {children}
+            </ol>
+          ),
+          li: ({ children }) => (
+            <li className="pl-0.5 [&>p]:mb-0">{children}</li>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-semibold text-foreground">
+              {children}
+            </strong>
+          ),
+          em: ({ children }) => <em className="italic">{children}</em>,
+          a: ({ href, children }) => {
+            const className =
+              "font-medium text-primary underline underline-offset-2 hover:text-primary-hover";
+            if (href && href.startsWith("/")) {
+              return (
+                <Link href={href} className={className} onClick={onNavigate}>
+                  {children}
+                </Link>
+              );
+            }
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={className}
+              >
+                {children}
+              </a>
+            );
+          },
+          code: ({ className, children }) => (
+            <code
+              className={cn(
+                "font-mono",
+                className
+                  ? "block"
+                  : "rounded bg-muted px-1 py-0.5 text-[0.8125rem] text-foreground",
+              )}
+            >
+              {children}
+            </code>
+          ),
+          pre: ({ children }) => (
+            <pre className="mb-2 overflow-x-auto rounded-lg bg-foreground/95 p-3 text-xs text-background last:mb-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-inherit">
+              {children}
+            </pre>
+          ),
+          h1: ({ children }) => (
+            <h3 className="mb-1.5 font-heading text-base font-semibold text-foreground">
+              {children}
+            </h3>
+          ),
+          h2: ({ children }) => (
+            <h4 className="mb-1.5 font-heading text-sm font-semibold text-foreground">
+              {children}
+            </h4>
+          ),
+          h3: ({ children }) => (
+            <h5 className="mb-1 font-semibold text-foreground">{children}</h5>
+          ),
+          blockquote: ({ children }) => (
+            <blockquote className="mb-2 border-l-2 border-primary/30 pl-3 italic text-muted-foreground last:mb-0">
+              {children}
+            </blockquote>
+          ),
+          hr: () => <hr className="my-3 border-border" />,
+          table: ({ children }) => (
+            <div className="mb-2 overflow-x-auto last:mb-0">
+              <table className="w-full border-collapse text-left text-xs">
+                {children}
+              </table>
+            </div>
+          ),
+          th: ({ children }) => (
+            <th className="border border-border bg-muted/60 px-2 py-1 font-semibold text-foreground">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border border-border px-2 py-1 align-top">
+              {children}
+            </td>
+          ),
+          input: ({ checked, ...props }) => (
+            <input
+              type="checkbox"
+              checked={checked}
+              readOnly
+              className="mr-1.5 align-middle accent-primary"
+              {...props}
+            />
+          ),
+        }}
+      >
+        {content}
+      </Markdown>
+    </div>
+  );
+}
 
-  if (
-    normalized.includes("book") ||
-    normalized.includes("reschedul") ||
-    normalized.includes("cancel")
-  ) {
-    return {
-      content:
-        "Open any package page, choose Book this package, and share your event type, date, venue, and guest count. Customers can cancel only while a booking is still Pending; after that the manager manages the event status.",
-      links: [
-        { label: "Browse packages", href: "/packages" },
-        { label: "My bookings", href: "/dashboard" },
-      ],
-    };
-  }
+function TypingIndicator() {
+  return (
+    <div
+      role="status"
+      aria-label="CaterPro Assistant is typing"
+      className="flex justify-start"
+    >
+      <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm border border-border bg-background px-3.5 py-2.5">
+        <span className="flex items-center gap-1" aria-hidden="true">
+          <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.3s] motion-reduce:animate-none" />
+          <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.15s] motion-reduce:animate-none" />
+          <span className="size-1.5 animate-bounce rounded-full bg-primary motion-reduce:animate-none" />
+        </span>
+        <span className="text-xs text-muted-foreground">
+          CaterPro Assistant is typing…
+        </span>
+      </div>
+    </div>
+  );
+}
 
-  if (
-    normalized.includes("contact") ||
-    normalized.includes("support") ||
-    normalized.includes("call") ||
-    normalized.includes("email")
-  ) {
-    return {
-      content:
-        "You can reach the CaterPro team by email at hello@caterpro.com, by phone at +880 1700-000000, or through the contact page.",
-      links: [{ label: "Contact CaterPro", href: "/contact" }],
-    };
-  }
+interface ErrorNoticeProps {
+  message: string;
+  onRetry: () => void;
+}
 
-  if (
-    normalized.includes("hi") &&
-    normalized.split(/\s+/).length <= 2
-  ) {
-    return {
-      content:
-        "Hello! I can help you find packages, explain booking steps, or answer questions about payments. What are you planning?",
-      links: [{ label: "Browse all packages", href: "/packages" }],
-    };
-  }
-
-  const keywords = extractSearchKeywords(text);
-  const searchTerm = keywords[0] ?? text.trim();
-
-  try {
-    const payload = await api.get<unknown>("/packages", {
-      query: { search: searchTerm, limit: 3, sort: "newest" },
-      token: null,
-      cache: "no-store",
-    });
-
-    const packages = extractApiList(payload)
-      .map((item, index) => normalizePackage(item, index))
-      .filter((item) => item !== null)
-      .slice(0, 3);
-
-    if (packages.length > 0) {
-      return {
-        content: `I found ${packages.length} package${packages.length === 1 ? "" : "s"} matching "${searchTerm}". Open one to see the full menu and book your event.`,
-        links: [
-          ...packages.map((pkg) => ({
-            label: pkg.name,
-            href: `/packages/${encodeURIComponent(pkg._id)}`,
-          })),
-          { label: "See all packages", href: "/packages" },
-        ],
-      };
-    }
-  } catch {
-    // Fall through to the helpful browse response when the API is unavailable.
-  }
-
-  const categoryLinks = keywords.includes("wedding")
-    ? [{ label: "Wedding packages", href: "/packages?category=wedding" }]
-    : keywords.includes("corporate")
-      ? [{ label: "Corporate packages", href: "/packages?category=corporate" }]
-      : keywords.includes("birthday")
-        ? [{ label: "Birthday packages", href: "/packages?category=birthday" }]
-        : [];
-
-  return {
-    content:
-      "I couldn't find a matching package right now. You can browse all catering packages and filter by category, price, or guest count. I can also explain booking or payment rules.",
-    links: [
-      ...categoryLinks,
-      { label: "Browse all packages", href: "/packages" },
-    ],
-  };
+function ErrorNotice({ message, onRetry }: ErrorNoticeProps) {
+  return (
+    <div
+      role="alert"
+      className="rounded-xl border border-destructive/25 bg-destructive/5 p-3"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertCircle
+          className="mt-0.5 size-4 shrink-0 text-destructive"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-foreground">
+            I couldn&apos;t answer that.
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {message}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={onRetry}
+          >
+            <RotateCcw aria-hidden="true" />
+            Try again
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<ChatError | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: "welcome",
+      id: WELCOME_ID,
       role: "assistant",
-      content:
-        "Hi! I'm the CaterPro assistant. Ask me about packages, booking steps, or payments, and I'll point you in the right direction.",
+      content: WELCOME_MESSAGE,
     },
   ]);
-  const listEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -217,58 +271,88 @@ export function ChatWidget() {
 
   useEffect(() => {
     if (!open) return;
-    listEndRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, loading, open]);
 
-  async function sendMessage(rawText: string) {
-    const text = rawText.trim();
-    if (!text || loading) return;
+    const node = listRef.current;
+    if (!node) return;
 
-    const userMessage: ChatMessage = {
-      id: makeId("user"),
-      role: "user",
-      content: text,
-    };
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches
+      ? "auto"
+      : "smooth";
 
-    setMessages((current) => [...current, userMessage]);
-    setInput("");
+    node.scrollTo({ top: node.scrollHeight, behavior });
+  }, [messages, loading, error, open]);
+
+  async function requestReply(text: string, history: AssistantChatTurn[]) {
+    sendingRef.current = true;
     setLoading(true);
+    setError(null);
 
     try {
-      const reply = await buildReply(text);
-      setMessages((current) => [
-        ...current,
-        { id: makeId("assistant"), role: "assistant", ...reply },
-      ]);
-    } catch {
+      const reply = await sendAssistantMessage({ message: text, history });
       setMessages((current) => [
         ...current,
         {
           id: makeId("assistant"),
           role: "assistant",
-          content:
-            "I'm having trouble reaching the package catalog right now. Please try browsing the packages page directly.",
-          links: [{ label: "Browse packages", href: "/packages" }],
+          content: reply,
         },
       ]);
+    } catch (requestError) {
+      setError({
+        message: getApiErrorMessage(
+          requestError,
+          "I couldn't reach the CaterPro Assistant. Please check your connection and try again.",
+        ),
+        text,
+        history,
+      });
     } finally {
+      sendingRef.current = false;
       setLoading(false);
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void sendMessage(input);
+  function sendMessage(rawText: string) {
+    const text = rawText.trim();
+    if (!text || sendingRef.current) return;
+
+    const history = toHistory(messages);
+
+    setMessages((current) => [
+      ...current,
+      {
+        id: makeId("user"),
+        role: "user",
+        content: text,
+      },
+    ]);
+    setInput("");
+    setError(null);
+    void requestReply(text, history);
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    sendMessage(input);
+  }
+
+  function retryLastMessage() {
+    if (!error || sendingRef.current) return;
+    void requestReply(error.text, error.history);
+  }
+
+  const hasUserMessages = messages.some((message) => message.role === "user");
+
   return (
-    <div className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
+    <div className="pointer-events-none fixed right-4 bottom-4 left-4 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6 sm:left-auto">
       {open && (
         <section
           id="caterpro-chat-panel"
           role="dialog"
-          aria-label="CaterPro assistant"
-          className="flex max-h-[min(34rem,calc(100dvh-6rem))] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-200"
+          aria-label="CaterPro Assistant"
+          aria-busy={loading}
+          className="pointer-events-auto flex max-h-[min(38rem,calc(100dvh-7rem))] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-200 sm:w-[24rem]"
         >
           <header className="flex items-center justify-between gap-3 border-b border-border bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex min-w-0 items-center gap-3">
@@ -280,13 +364,13 @@ export function ChatWidget() {
                   CaterPro Assistant
                 </p>
                 <p className="truncate text-xs text-primary-foreground/80">
-                  Package search &amp; quick answers
+                  Menus, budgets &amp; booking help
                 </p>
               </div>
             </div>
             <button
               type="button"
-              aria-label="Close assistant"
+              aria-label="Close CaterPro Assistant"
               onClick={() => setOpen(false)}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-primary-foreground transition-colors hover:bg-primary-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/70"
             >
@@ -294,7 +378,12 @@ export function ChatWidget() {
             </button>
           </header>
 
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          <div
+            ref={listRef}
+            aria-live="polite"
+            aria-atomic="false"
+            className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+          >
             {messages.map((message) => (
               <div
                 key={message.id}
@@ -305,56 +394,54 @@ export function ChatWidget() {
               >
                 <div
                   className={cn(
-                    "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
+                    "min-w-0 max-w-[86%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
                     message.role === "user"
                       ? "rounded-br-sm bg-primary text-primary-foreground"
                       : "rounded-bl-sm border border-border bg-background text-foreground",
                   )}
                 >
-                  <p>{message.content}</p>
-                  {message.links && message.links.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {message.links.map((link) => (
-                        <Link
-                          key={`${message.id}-${link.href}-${link.label}`}
-                          href={link.href}
-                          onClick={() => setOpen(false)}
-                          className="rounded-full border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                        >
-                          {link.label}
-                        </Link>
-                      ))}
-                    </div>
+                  {message.role === "assistant" ? (
+                    <AssistantMarkdown
+                      content={message.content}
+                      onNavigate={() => setOpen(false)}
+                    />
+                  ) : (
+                    <p className="break-words whitespace-pre-wrap">
+                      {message.content}
+                    </p>
                   )}
                 </div>
               </div>
             ))}
 
-            {loading && (
-              <div className="flex justify-start">
-                <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm border border-border bg-background px-3.5 py-2.5 text-sm text-muted-foreground">
-                  <Spinner size="sm" label="Assistant is replying" />
-                  Searching packages...
+            {loading && <TypingIndicator />}
+
+            {error && !loading && (
+              <ErrorNotice
+                message={error.message}
+                onRetry={retryLastMessage}
+              />
+            )}
+
+            {!hasUserMessages && !loading && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  Try asking
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => sendMessage(prompt)}
+                      className="rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary/30 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
-
-            {messages.length === 1 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {quickPrompts.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => void sendMessage(prompt)}
-                    className="rounded-full border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary/30 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div ref={listEndRef} />
           </div>
 
           <form
@@ -362,16 +449,20 @@ export function ChatWidget() {
             className="flex items-center gap-2 border-t border-border bg-background/60 p-3"
           >
             <label htmlFor="caterpro-chat-input" className="sr-only">
-              Ask CaterPro assistant
+              Ask CaterPro Assistant
             </label>
             <input
               id="caterpro-chat-input"
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Ask about packages or bookings..."
+              placeholder={
+                loading
+                  ? "CaterPro Assistant is replying…"
+                  : "Ask about menus, budgets, or bookings…"
+              }
               autoComplete="off"
-              disabled={loading}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-ring/25 disabled:opacity-60"
+              maxLength={2000}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-ring/25 sm:text-sm"
             />
             <Button
               type="submit"
@@ -388,12 +479,12 @@ export function ChatWidget() {
       <button
         type="button"
         aria-label={
-          open ? "Close CaterPro assistant" : "Open CaterPro assistant"
+          open ? "Close CaterPro Assistant" : "Open CaterPro Assistant"
         }
         aria-expanded={open}
         aria-controls="caterpro-chat-panel"
         onClick={() => setOpen((current) => !current)}
-        className="group flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform duration-200 hover:scale-105 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="group pointer-events-auto flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform duration-200 hover:scale-105 hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
       >
         {open ? (
           <X className="size-6" aria-hidden="true" />
