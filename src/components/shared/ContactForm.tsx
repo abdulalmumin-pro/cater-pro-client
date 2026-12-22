@@ -9,6 +9,8 @@ import { FormField } from "@/components/auth/FormField";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const CONTACT_EMAIL = "hello@caterpro.com";
+
 const contactSchema = z.object({
   name: z
     .string()
@@ -19,6 +21,7 @@ const contactSchema = z.object({
     .string()
     .trim()
     .min(1, "Email is required")
+    .max(254, "Email must be at most 254 characters")
     .email("Enter a valid email address"),
   subject: z
     .string()
@@ -51,27 +54,40 @@ export function ContactForm() {
     mode: "onTouched",
   });
 
-  async function onSubmit(values: ContactFormValues) {
-    const subject = encodeURIComponent(
-      `[CaterPro] ${values.subject.trim()}`,
-    );
+  function onSubmit(values: ContactFormValues) {
+    const subject = encodeURIComponent(`[CaterPro] ${values.subject.trim()}`);
     const body = encodeURIComponent(
       `Name: ${values.name.trim()}\nEmail: ${values.email.trim()}\n\n${values.message.trim()}`,
     );
+    const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
 
-    window.location.assign(
-      `mailto:hello@caterpro.com?subject=${subject}&body=${body}`,
-    );
-    toast.success("Opening your email app", {
+    try {
+      window.location.assign(mailtoUrl);
+      toast.success("Email draft ready", {
+        id: "contact-form-success",
+        description:
+          "Your email app should open with the message ready to send. You can also email us directly at hello@caterpro.com.",
+      });
+      reset();
+    } catch {
+      toast.error("We couldn't open your email app", {
+        id: "contact-form-error",
+        description: `You can email us directly at ${CONTACT_EMAIL} with your message.`,
+      });
+    }
+  }
+
+  function onInvalid() {
+    toast.error("Please check your message details", {
+      id: "contact-form-validation",
       description:
-        "Your message is ready to send from your email client. You can also copy our email address.",
+        "Some fields need your attention before we can prepare your email draft.",
     });
-    reset();
   }
 
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, onInvalid)}
       noValidate
       aria-busy={isSubmitting}
       className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8"
@@ -96,6 +112,7 @@ export function ContactForm() {
             label="Full name"
             placeholder="Your name"
             autoComplete="name"
+            maxLength={100}
             error={errors.name?.message}
             disabled={isSubmitting}
             {...register("name")}
@@ -106,6 +123,7 @@ export function ContactForm() {
             label="Email address"
             placeholder="you@example.com"
             autoComplete="email"
+            maxLength={254}
             error={errors.email?.message}
             disabled={isSubmitting}
             {...register("email")}
@@ -117,25 +135,37 @@ export function ContactForm() {
           label="Subject"
           placeholder="e.g. Wedding catering for 150 guests"
           autoComplete="off"
+          maxLength={150}
           error={errors.subject?.message}
           disabled={isSubmitting}
           {...register("subject")}
         />
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="contact-message"
-            className="block text-sm font-medium text-foreground"
-          >
-            Message
-          </label>
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="contact-message"
+              className="block text-sm font-medium text-foreground"
+            >
+              Message
+            </label>
+            <span
+              id="contact-message-hint"
+              className="text-xs text-muted-foreground"
+            >
+              10&ndash;2000 characters
+            </span>
+          </div>
           <textarea
             id="contact-message"
             rows={5}
             placeholder="Tell us about your event, preferred date, location, and guest count..."
+            maxLength={2000}
             aria-invalid={errors.message ? true : undefined}
             aria-describedby={
-              errors.message ? "contact-message-error" : undefined
+              errors.message
+                ? "contact-message-error contact-message-hint"
+                : "contact-message-hint"
             }
             disabled={isSubmitting}
             className={cn(
@@ -156,10 +186,16 @@ export function ContactForm() {
           )}
         </div>
 
-        <Button type="submit" size="lg" className="w-full sm:w-auto">
-          <Send aria-hidden="true" />
-          Open email draft
-        </Button>
+        <div className="flex flex-col gap-3 border-t border-border/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button type="submit" size="lg" className="w-full sm:w-auto">
+            <Send aria-hidden="true" />
+            Open email draft
+          </Button>
+          <p className="text-xs leading-relaxed text-muted-foreground sm:max-w-xs sm:text-right">
+            No account needed. We only use your details to reply to your
+            question.
+          </p>
+        </div>
       </div>
     </form>
   );

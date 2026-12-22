@@ -125,6 +125,48 @@ export default function ContactPage() {
                 </ul>
               </div>
 
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
+                <h2 className="font-heading text-lg font-semibold text-foreground">
+                  What happens next
+                </h2>
+                <ol className="mt-4 space-y-4 text-sm">
+                  {[
+                    {
+                      title: "We read your message",
+                      description:
+                        "Our support team reviews your question and matches it to the right package or booking detail.",
+                    },
+                    {
+                      title: "We reply within one business day",
+                      description:
+                        "You'll hear back by email, or by phone if your event is coming up soon.",
+                    },
+                    {
+                      title: "We help you plan the next step",
+                      description:
+                        "Whether that's comparing menus or connecting with a caterer, we'll point you in the right direction.",
+                    },
+                  ].map((step, index) => (
+                    <li key={step.title} className="flex gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+                      >
+                        {index + 1}
+                      </span>
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {step.title}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                          {step.description}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
               <div className="rounded-2xl border border-primary/20 bg-primary/5 p-6">
                 <h2 className="font-heading text-lg font-semibold text-foreground">
                   Looking to book quickly?

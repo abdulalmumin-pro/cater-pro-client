@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { motion, useReducedMotion, type Variants } from "motion/react";
-import { ChevronLeft, ChevronRight, PackageOpen } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, PackageOpen } from "lucide-react";
 import { PackageCard } from "@/components/packages/PackageCard";
 import {
   PackageFilters,
@@ -419,6 +419,7 @@ export function PackagesExplorer() {
   const prefersReducedMotion = useReducedMotion();
 
   const [categories, setCategories] = useState<CategoryFilterOption[]>([]);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [state, setState] = useState<PackagesState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -557,6 +558,7 @@ export function PackagesExplorer() {
     let active = true;
 
     async function loadCategories() {
+      setCategoriesError(null);
       try {
         const payload = await api.get<unknown>("/categories", {
           token: null,
@@ -567,6 +569,9 @@ export function PackagesExplorer() {
       } catch {
         if (!active) return;
         setCategories([]);
+        setCategoriesError(
+          "We couldn't load category filters right now. You can still search and browse packages with the other filters.",
+        );
       }
     }
 
@@ -717,6 +722,19 @@ export function PackagesExplorer() {
         onSortChange={handleSortChange}
         onClear={handleClearFilters}
       />
+
+      {categoriesError && (
+        <p
+          role="status"
+          className="mt-3 flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
+        >
+          <Info
+            className="mt-0.5 size-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          {categoriesError}
+        </p>
+      )}
 
       <div
         aria-live="polite"

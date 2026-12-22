@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ChangeEvent } from "react";
 import { ImagePlus, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 import { Spinner } from "@/components/shared/Spinner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -52,18 +53,26 @@ export function ImageUploadField({
   const describedBy =
     uploadError || error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
+  function showUploadError(message: string) {
+    setUploadError(message);
+    toast.error("Image upload failed", {
+      id: "image-upload-error",
+      description: message,
+    });
+  }
+
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
 
     if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      setUploadError("Choose a JPG, PNG, WebP, or GIF image.");
+      showUploadError("Choose a JPG, PNG, WebP, or GIF image.");
       return;
     }
 
     if (file.size > MAX_IMAGE_BYTES) {
-      setUploadError("Image must be 5 MB or smaller.");
+      showUploadError("Image must be 5 MB or smaller.");
       return;
     }
 
@@ -90,8 +99,12 @@ export function ImageUploadField({
       }
 
       onChange(data.url);
+      toast.success("Image uploaded successfully.", {
+        id: "image-upload-success",
+        description: "Your new image is ready to use.",
+      });
     } catch (uploadFailure) {
-      setUploadError(
+      showUploadError(
         uploadFailure instanceof Error
           ? uploadFailure.message
           : "Image upload failed. Please try again.",
@@ -106,6 +119,10 @@ export function ImageUploadField({
     setUploadError(null);
     onChange("");
     if (fileInputRef.current) fileInputRef.current.value = "";
+    toast.success("Image removed.", {
+      id: "image-upload-success",
+      description: "Upload a new file or paste an image URL anytime.",
+    });
   }
 
   const controlsDisabled = disabled || uploading;

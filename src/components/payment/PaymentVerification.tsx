@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { PaymentVerifying } from "@/components/payment/PaymentVerifying";
 import { PaymentResult } from "@/components/shared/PaymentResult";
 import { getApiErrorMessage } from "@/lib/data";
@@ -72,18 +73,33 @@ export function PaymentVerification({ outcome }: PaymentVerificationProps) {
           variant: resolveVariant(outcome, payment.status),
           reference: payment.transactionId ?? transactionId,
         });
+
+        if (payment.status === "Paid") {
+          toast.success("Payment verified successfully.", {
+            id: `payment-verify-${transactionId}`,
+            description:
+              "Your payment is confirmed and your booking record is up to date.",
+          });
+        }
       } catch (error) {
         if (!active) return;
+
+        const message = getApiErrorMessage(
+          error,
+          "The verification request could not be completed.",
+        );
+        const description = `${message} Your payment has not been marked as successful. Please try again.`;
 
         setResult({
           key: requestKey,
           status: "error",
           reference: transactionId,
           title: "We couldn't verify this payment",
-          description: `${getApiErrorMessage(
-            error,
-            "The verification request could not be completed.",
-          )} Your payment has not been marked as successful. Please try again.`,
+          description,
+        });
+        toast.error("We couldn't verify this payment", {
+          id: `payment-verify-${transactionId}`,
+          description,
         });
       }
     }

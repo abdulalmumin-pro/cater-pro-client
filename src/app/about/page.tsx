@@ -5,6 +5,8 @@ import {
   ArrowRight,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
+  CircleHelp,
   HeartHandshake,
   ShieldCheck,
   Sparkles,
@@ -75,6 +77,35 @@ const steps = [
   },
 ];
 
+const heroHighlights = [
+  "No advance or partial payments",
+  "Clear booking status updates",
+  "Role-based dashboards for every team",
+];
+
+const faqs = [
+  {
+    question: "How do payments work on CaterPro?",
+    answer:
+      "There are no advances or partial payments. You settle the full booking amount only after your event is marked as completed, and every payment status is tracked from your customer dashboard.",
+  },
+  {
+    question: "Can I compare menus before sending a request?",
+    answer:
+      "Yes. Browse catering packages by category, price per person, and minimum guest count. Each package page lists its dishes, food categories, and additional details so you know exactly what is included.",
+  },
+  {
+    question: "Who can see my booking details?",
+    answer:
+      "Only the people who need them. Customers, catering managers, and platform admins each get a dedicated workspace, so you, your caterer, and our support team can follow the event without sharing access with anyone else.",
+  },
+  {
+    question: "What if I have a question before booking?",
+    answer:
+      "Reach out through our contact page. Share your event date, guest count, and any menu questions, and our team will help you choose the right next step.",
+  },
+];
+
 export default function AboutPage() {
   return (
     <main className="flex-1 bg-background">
@@ -105,6 +136,18 @@ export default function AboutPage() {
                   <Link href="/contact">Talk to our team</Link>
                 </Button>
               </div>
+
+              <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                {heroHighlights.map((highlight) => (
+                  <li key={highlight} className="flex items-center gap-1.5">
+                    <CheckCircle2
+                      className="size-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    {highlight}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="relative overflow-hidden rounded-3xl border border-border bg-card p-2 shadow-card">
@@ -198,6 +241,53 @@ export default function AboutPage() {
                 </li>
               ))}
             </ol>
+          </div>
+        </Container>
+      </section>
+
+      <section className="py-14 sm:py-20">
+        <Container>
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+            <div>
+              <SectionHeading
+                eyebrow="Good to know"
+                title="Questions hosts ask us"
+                description="Straight answers about payments, menus, privacy, and support before you book."
+              />
+              <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary">
+                <CircleHelp className="size-3.5" aria-hidden="true" />
+                Still curious? We are one message away
+              </div>
+              <div className="mt-5">
+                <Button asChild variant="outline">
+                  <Link href="/contact">
+                    Ask a question
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+            </div>
+
+            <ul className="space-y-3">
+              {faqs.map((faq) => (
+                <li key={faq.question}>
+                  <details className="group rounded-2xl border border-border bg-card px-5 shadow-xs transition-colors open:border-primary/30">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-left font-medium text-foreground outline-none marker:hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-details-marker]:hidden">
+                      <span className="font-heading text-base font-semibold sm:text-lg">
+                        {faq.question}
+                      </span>
+                      <ChevronDown
+                        className="size-4 shrink-0 text-primary transition-transform duration-200 group-open:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <p className="border-t border-border/70 pb-4 pt-3 text-sm leading-relaxed text-muted-foreground">
+                      {faq.answer}
+                    </p>
+                  </details>
+                </li>
+              ))}
+            </ul>
           </div>
         </Container>
       </section>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion, type Variants } from "motion/react";
-import { Quote, Star } from "lucide-react";
+import { Info, Quote, Star } from "lucide-react";
 import { Container } from "@/components/shared/Container";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -362,6 +362,20 @@ export function Testimonials() {
         </motion.div>
 
         <div className="mt-10">
+          {state.status === "error" && (
+            <p
+              role="status"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
+            >
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              We couldn&apos;t load the latest customer reviews right now.
+              Showing a few recent highlights instead.
+            </p>
+          )}
+
           {state.status === "loading" ? (
             <TestimonialsSkeleton />
           ) : (

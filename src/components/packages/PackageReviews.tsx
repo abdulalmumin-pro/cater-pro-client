@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Quote, Star } from "lucide-react";
+import { Info, Quote, Star } from "lucide-react";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { api } from "@/lib/api";
@@ -17,7 +17,7 @@ interface PackageReview {
 
 type ReviewsState =
   | { status: "loading" }
-  | { status: "success"; reviews: PackageReview[] };
+  | { status: "success"; reviews: PackageReview[]; notice?: string };
 
 const fallbackReviews: PackageReview[] = [
   {
@@ -295,7 +295,12 @@ export function PackageReviews({ packageId }: PackageReviewsProps) {
         });
       } catch {
         if (!active) return;
-        setState({ status: "success", reviews: fallbackReviews });
+        setState({
+          status: "success",
+          reviews: fallbackReviews,
+          notice:
+            "We couldn't load the latest customer reviews right now. Showing a few recent highlights instead.",
+        });
       }
     }
 
@@ -319,13 +324,27 @@ export function PackageReviews({ packageId }: PackageReviewsProps) {
         {state.status === "loading" ? (
           <ReviewsSkeleton />
         ) : (
-          <ul className="grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {state.reviews.map((review) => (
-              <li key={review.key} className="h-full">
-                <ReviewCard review={review} />
-              </li>
-            ))}
-          </ul>
+          <>
+            {state.notice && (
+              <p
+                role="status"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
+              >
+                <Info
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                {state.notice}
+              </p>
+            )}
+            <ul className="grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {state.reviews.map((review) => (
+                <li key={review.key} className="h-full">
+                  <ReviewCard review={review} />
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </section>

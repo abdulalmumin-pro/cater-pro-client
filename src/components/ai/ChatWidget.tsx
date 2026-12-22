@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { sendAssistantMessage, type AssistantChatTurn } from "@/lib/ai";
 import { getApiErrorMessage } from "@/lib/data";
@@ -299,13 +300,18 @@ export function ChatWidget() {
         },
       ]);
     } catch (requestError) {
+      const message = getApiErrorMessage(
+        requestError,
+        "I couldn't reach the CaterPro Assistant. Please check your connection and try again.",
+      );
       setError({
-        message: getApiErrorMessage(
-          requestError,
-          "I couldn't reach the CaterPro Assistant. Please check your connection and try again.",
-        ),
+        message,
         text,
         history,
+      });
+      toast.error("CaterPro Assistant couldn't reply", {
+        id: "ai-chat-error",
+        description: message,
       });
     } finally {
       sendingRef.current = false;

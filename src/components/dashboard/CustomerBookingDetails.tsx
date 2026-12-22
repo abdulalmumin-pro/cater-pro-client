@@ -282,6 +282,11 @@ export function CustomerBookingDetails({
         );
       }
 
+      toast.success("Redirecting to secure payment...", {
+        id: "payment-initiate",
+        description:
+          "Complete the payment on the gateway page, then you'll return here for verification.",
+      });
       window.location.assign(gatewayUrl);
     } catch (error) {
       toast.error(
