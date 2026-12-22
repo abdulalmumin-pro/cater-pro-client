@@ -29,9 +29,16 @@ export async function POST(request: Request) {
     headers: await headers(),
   });
   const role = (session?.user as { role?: string | null } | undefined)?.role;
+  const isActive = (
+    session?.user as { isActive?: boolean | null } | undefined
+  )?.isActive;
 
   if (!session?.user) {
     return jsonError("You must be signed in to upload images.", 401);
+  }
+
+  if (isActive === false) {
+    return jsonError("Your account is inactive. Contact an admin for access.", 403);
   }
 
   if (role !== "manager" && role !== "admin") {

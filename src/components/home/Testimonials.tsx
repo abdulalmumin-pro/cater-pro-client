@@ -22,33 +22,6 @@ type TestimonialsState =
   | { status: "success"; testimonials: Testimonial[] }
   | { status: "error" };
 
-const fallbackTestimonials: Testimonial[] = [
-  {
-    key: "fallback-1",
-    name: "Nusrat Jahan",
-    meta: "Wedding reception · Dhaka",
-    quote:
-      "Finding a caterer we could trust felt overwhelming until CaterPro. Comparing menus and per-person prices side by side made planning our reception so much easier.",
-    rating: 5,
-  },
-  {
-    key: "fallback-2",
-    name: "Rafiqul Islam",
-    meta: "Corporate event · Chattogram",
-    quote:
-      "The booking process was clear from the first request to the final payment. Our team still talks about the biryani and desserts.",
-    rating: 5,
-  },
-  {
-    key: "fallback-3",
-    name: "Sadia Rahman",
-    meta: "Family celebration · Sylhet",
-    quote:
-      "I loved that full payment only happened after our event was complete. Clear pricing and responsive communication throughout.",
-    rating: 5,
-  },
-];
-
 function getString(
   record: Record<string, unknown>,
   keys: string[],
@@ -333,12 +306,11 @@ export function Testimonials() {
     };
   }, []);
 
-  const hasApiReviews =
-    state.status === "success" && state.testimonials.length > 0;
+  const hasReviews = state.status === "success" && state.testimonials.length > 0;
 
-  const testimonials = hasApiReviews
-    ? state.testimonials
-    : fallbackTestimonials;
+  if (state.status === "success" && state.testimonials.length === 0) {
+    return null;
+  }
 
   return (
     <section
@@ -365,29 +337,29 @@ export function Testimonials() {
           {state.status === "error" && (
             <p
               role="status"
-              className="mb-5 flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
+              className="mx-auto flex max-w-xl items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
             >
               <Info
                 className="mt-0.5 size-4 shrink-0 text-primary"
                 aria-hidden="true"
               />
-              We couldn&apos;t load the latest customer reviews right now.
-              Showing a few recent highlights instead.
+              We couldn&apos;t load customer reviews right now. Please check back
+              again later.
             </p>
           )}
 
           {state.status === "loading" ? (
             <TestimonialsSkeleton />
-          ) : (
+          ) : hasReviews && state.status === "success" ? (
             <motion.ul
-              key={hasApiReviews ? "reviews" : "fallback"}
+              key="reviews"
               variants={listVariants}
               initial={prefersReducedMotion ? false : "hidden"}
               whileInView="show"
               viewport={{ once: true, amount: 0.1 }}
               className="grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3"
             >
-              {testimonials.map((testimonial) => (
+              {state.testimonials.map((testimonial) => (
                 <motion.li
                   key={testimonial.key}
                   variants={cardVariants}
@@ -397,7 +369,7 @@ export function Testimonials() {
                 </motion.li>
               ))}
             </motion.ul>
-          )}
+          ) : null}
         </div>
       </Container>
     </section>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   CalendarCheck,
+  CheckCircle2,
   Clock,
   Package,
   ReceiptText,
@@ -46,8 +47,8 @@ const ACTIVE_BOOKING_STATUSES: BookingStatus[] = [
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" aria-label="Loading overview" aria-busy="true">
-      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, index) => (
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {Array.from({ length: 7 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
       </div>
@@ -71,7 +72,7 @@ function buildStatCards(
 ) {
   return [
     {
-      title: "Total revenue",
+      title: "Revenue received",
       value: formatCurrency(stats.totalRevenue),
       description: "Verified paid payments across all managers.",
       icon: Wallet,
@@ -81,9 +82,17 @@ function buildStatCards(
     {
       title: "Total bookings",
       value: formatNumber(stats.totalBookings),
-      description: `${formatNumber(pendingBookings)} pending · ${formatNumber(activeBookings)} active · ${formatNumber(stats.completedEvents)} completed.`,
+      description: `${formatNumber(pendingBookings)} pending · ${formatNumber(activeBookings)} active.`,
       icon: CalendarCheck,
       tone: "primary" as const,
+      href: "/dashboard/admin/bookings",
+    },
+    {
+      title: "Completed events",
+      value: formatNumber(stats.completedEvents),
+      description: "Bookings where catering service has finished.",
+      icon: CheckCircle2,
+      tone: "success" as const,
       href: "/dashboard/admin/bookings",
     },
     {
@@ -241,7 +250,7 @@ export function AdminOverview() {
     <div className="space-y-6">
       {header}
 
-      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cards.map((card) => (
           <StatCard
             key={card.title}

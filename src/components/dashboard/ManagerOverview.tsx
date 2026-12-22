@@ -40,8 +40,8 @@ type ReferenceState =
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" aria-label="Loading overview" aria-busy="true">
-      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
       </div>
@@ -198,25 +198,24 @@ export function ManagerOverview() {
     <div className="space-y-6">
       {header}
 
-      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
-          title="Received revenue"
-          value={formatCurrency(stats.totalRevenue)}
-          description={`${formatNumber(stats.successfulTransactions)} successful payment transaction${stats.successfulTransactions === 1 ? "" : "s"}.`}
-          icon={Wallet}
-          tone="success"
-          href="/dashboard/manager/payments"
+          title="Total packages"
+          value={formatNumber(stats.totalPackages)}
+          description={`${formatNumber(activePackages)} active and visible to customers.`}
+          icon={Package}
+          href="/dashboard/manager/packages"
         />
         <StatCard
-          title="Pending requests"
-          value={formatNumber(stats.totalRequests)}
-          description={`${formatNumber(stats.totalBookings)} total booking request${stats.totalBookings === 1 ? "" : "s"}.`}
+          title="Booking requests"
+          value={formatNumber(stats.totalBookings)}
+          description={`${formatNumber(stats.totalRequests)} pending request${stats.totalRequests === 1 ? "" : "s"} awaiting your response.`}
           icon={Clock}
           tone="warning"
           href="/dashboard/manager/bookings"
         />
         <StatCard
-          title="Confirmed events"
+          title="Confirmed bookings"
           value={formatNumber(stats.confirmedBookings)}
           description="Accepted bookings getting ready for service."
           icon={CalendarDays}
@@ -231,11 +230,20 @@ export function ManagerOverview() {
           href="/dashboard/manager/events"
         />
         <StatCard
-          title="Active packages"
-          value={formatNumber(activePackages)}
-          description={`${formatNumber(stats.totalPackages)} package${stats.totalPackages === 1 ? "" : "s"} in your workspace.`}
-          icon={Package}
-          href="/dashboard/manager/packages"
+          title="Total revenue received"
+          value={formatCurrency(stats.totalRevenue)}
+          description={`${formatNumber(stats.successfulTransactions)} successful payment transaction${stats.successfulTransactions === 1 ? "" : "s"}.`}
+          icon={Wallet}
+          tone="success"
+          href="/dashboard/manager/payments"
+        />
+        <StatCard
+          title="Completed events awaiting payment"
+          value={formatNumber(stats.awaitingPayment.count)}
+          description={`${formatCurrency(stats.awaitingPayment.totalAmount)} outstanding from completed events.`}
+          icon={Wallet}
+          tone="warning"
+          href="/dashboard/manager/payments"
         />
       </div>
 

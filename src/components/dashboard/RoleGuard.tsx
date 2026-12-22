@@ -16,18 +16,17 @@ export function RoleGuard({ role, children }: RoleGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // TODO(manual): Wire this guard to your real session provider if your auth
-  // client changes. It currently reads Better Auth's `useSession()` and expects
-  // `session.user.role` to be "customer", "manager", or "admin".
-  const { data: session, isPending } = useSession();
-
   // Dashboard pages opt out of instant-navigation validation (`instant = false`)
   // because this guard intentionally waits for the session before rendering.
+  const { data: session, isPending } = useSession();
+
   const isAuthenticated = Boolean(session?.user);
   const sessionRole = session?.user
     ? normalizeDashboardRole(session.user.role)
     : null;
-  const isAllowed = isAuthenticated && sessionRole === role;
+  const isInactive =
+    (session?.user as { isActive?: boolean } | undefined)?.isActive === false;
+  const isAllowed = isAuthenticated && !isInactive && sessionRole === role;
 
   useEffect(() => {
     if (isPending) return;

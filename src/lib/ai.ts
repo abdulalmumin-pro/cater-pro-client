@@ -73,13 +73,37 @@ export function normalizeAssistantReply(payload: unknown): string | null {
   return null;
 }
 
+const MAX_MESSAGES = 50;
+const MAX_CONTENT_LENGTH = 4000;
+
+function sanitizeTurn(turn: AssistantChatTurn): AssistantChatTurn | null {
+  const content = turn.content.trim().slice(0, MAX_CONTENT_LENGTH);
+  if (!content) return null;
+  return {
+    role: turn.role === "assistant" ? "assistant" : "user",
+    content,
+  };
+}
+
 export async function sendAssistantMessage({
   message,
   history = [],
 }: SendAssistantMessageInput): Promise<string> {
+  const trimmedMessage = message.trim().slice(0, MAX_CONTENT_LENGTH);
+  if (!trimmedMessage) {
+    throw new Error("Enter a message to ask the CaterPro Assistant.");
+  }
+
+  const priorTurns = history
+    .map(sanitizeTurn)
+    .filter((turn): turn is AssistantChatTurn => turn !== null)
+    .slice(-(MAX_MESSAGES - 1));
+
   const payload = await api.post<unknown>(
     "/ai/chat",
-    { message, history },
+    {
+      messages: [...priorTurns, { role: "user", content: trimmedMessage }],
+    },
     { cache: "no-store" },
   );
   const reply = normalizeAssistantReply(payload);

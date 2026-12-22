@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Mail, MapPin, Phone, UtensilsCrossed } from "lucide-react";
+import { NewsletterForm } from "@/components/layout/NewsletterForm";
 import { Container } from "@/components/shared/Container";
-import { Button } from "@/components/ui/button";
 
 const quickLinks = [
   { label: "Home", href: "/" },
@@ -225,20 +225,7 @@ export function Footer() {
               catering tips.
             </p>
           </div>
-          <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row">
-            <label htmlFor="newsletter-email" className="sr-only">
-              Email address
-            </label>
-            <input
-              id="newsletter-email"
-              type="email"
-              placeholder="you@example.com"
-              className="h-11 w-full rounded-lg border border-background/20 bg-background px-3.5 text-sm text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/30"
-            />
-            <Button type="button" className="shrink-0">
-              Subscribe
-            </Button>
-          </div>
+          <NewsletterForm />
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-background/15 pt-6 text-sm text-background/65 sm:flex-row sm:items-center sm:justify-between">

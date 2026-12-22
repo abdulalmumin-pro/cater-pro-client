@@ -17,34 +17,8 @@ interface PackageReview {
 
 type ReviewsState =
   | { status: "loading" }
-  | { status: "success"; reviews: PackageReview[]; notice?: string };
-
-const fallbackReviews: PackageReview[] = [
-  {
-    key: "fallback-review-1",
-    name: "Nusrat Jahan",
-    meta: "Wedding reception · Dhaka",
-    quote:
-      "Every dish was fresh, flavorful, and beautifully presented. Our guests kept going back for more, and the team kept the whole buffet running smoothly.",
-    rating: 5,
-  },
-  {
-    key: "fallback-review-2",
-    name: "Rafiqul Islam",
-    meta: "Corporate event · Chattogram",
-    quote:
-      "The menu had something for everyone and the booking process was clear from start to finish. Reliable service and thoughtful presentation throughout.",
-    rating: 5,
-  },
-  {
-    key: "fallback-review-3",
-    name: "Sadia Rahman",
-    meta: "Family celebration · Sylhet",
-    quote:
-      "From the mains to the desserts, the food felt genuinely home-style and generous. It made our family gathering feel effortless and memorable.",
-    rating: 5,
-  },
-];
+  | { status: "success"; reviews: PackageReview[] }
+  | { status: "error" };
 
 function getString(
   record: Record<string, unknown>,
@@ -289,18 +263,10 @@ export function PackageReviews({ packageId }: PackageReviewsProps) {
           .filter((item): item is PackageReview => item !== null)
           .slice(0, 6);
 
-        setState({
-          status: "success",
-          reviews: reviews.length > 0 ? reviews : fallbackReviews,
-        });
+        setState({ status: "success", reviews });
       } catch {
         if (!active) return;
-        setState({
-          status: "success",
-          reviews: fallbackReviews,
-          notice:
-            "We couldn't load the latest customer reviews right now. Showing a few recent highlights instead.",
-        });
+        setState({ status: "error" });
       }
     }
 
@@ -323,28 +289,30 @@ export function PackageReviews({ packageId }: PackageReviewsProps) {
       <div className="mt-6">
         {state.status === "loading" ? (
           <ReviewsSkeleton />
+        ) : state.status === "error" ? (
+          <p
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
+          >
+            <Info
+              className="mt-0.5 size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            We couldn&apos;t load customer reviews for this package right now.
+            Please try again later.
+          </p>
+        ) : state.reviews.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
+            No reviews yet. Completed bookings can leave a review.
+          </p>
         ) : (
-          <>
-            {state.notice && (
-              <p
-                role="status"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm leading-relaxed text-muted-foreground"
-              >
-                <Info
-                  className="mt-0.5 size-4 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                {state.notice}
-              </p>
-            )}
-            <ul className="grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {state.reviews.map((review) => (
-                <li key={review.key} className="h-full">
-                  <ReviewCard review={review} />
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="grid auto-rows-fr gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {state.reviews.map((review) => (
+              <li key={review.key} className="h-full">
+                <ReviewCard review={review} />
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </section>

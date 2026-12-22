@@ -299,7 +299,7 @@ export function BookingForm({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                  Estimated total
+                  Booking total
                 </p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
                   {price !== null ? (
@@ -332,8 +332,9 @@ export function BookingForm({
                 className="mt-0.5 size-3.5 shrink-0 text-primary"
                 aria-hidden="true"
               />
-              For reference only. This estimate is not submitted with your
-              request; the caterer confirms the final amount.
+              The server calculates the fixed total from this package&apos;s
+              price per person multiplied by your guest count. Booking prices
+              are not negotiable.
             </p>
           </div>
 

@@ -219,8 +219,10 @@ export async function initiateBookingPayment(
 
 export async function verifyBookingPayment(
   transactionId: string,
+  gatewayParams?: Record<string, string>,
 ): Promise<VerifyBookingPaymentResult> {
   const payload = await api.post<unknown>("/payments/verify", {
+    ...(gatewayParams ?? {}),
     transactionId,
   });
 

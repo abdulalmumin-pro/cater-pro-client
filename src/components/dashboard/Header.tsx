@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -11,11 +11,14 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RotateCcw,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/shared/Spinner";
+import { api } from "@/lib/api";
 import { signOut, useSession } from "@/lib/auth-client";
+import { extractApiList, getApiErrorMessage } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
   dashboardRoleConfig,
@@ -30,6 +33,7 @@ interface HeaderProps {
 }
 
 type OpenMenu = "notifications" | "account" | null;
+type NotificationsStatus = "idle" | "loading" | "success" | "error";
 
 interface NotificationItem {
   id: string;
@@ -39,67 +43,68 @@ interface NotificationItem {
   read: boolean;
 }
 
-function getInitialNotifications(role: DashboardRole): NotificationItem[] {
-  if (role === "manager") {
-    return [
-      {
-        id: "manager-welcome",
-        title: "Welcome to your manager workspace",
-        description:
-          "Packages, booking requests, events, and payments will be managed from here.",
-        time: "Just now",
-        read: false,
-      },
-      {
-        id: "manager-first-package",
-        title: "Create your first package",
-        description:
-          "Add pricing, menu items, and event details to start receiving bookings.",
-        time: "Today",
-        read: false,
-      },
-    ];
+const NOTIFICATION_TITLES: Record<string, string> = {
+  booking_accepted: "Booking accepted",
+  booking_rejected: "Booking rejected",
+  booking_cancelled: "Booking cancelled",
+  booking_preparation: "Preparation started",
+  booking_in_progress: "Event in progress",
+  booking_completed: "Event completed",
+  payment_succeeded: "Payment confirmed",
+  payment_failed: "Payment failed",
+};
+
+function formatNotificationTime(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const diffMs = Math.max(0, Date.now() - date.getTime());
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+
+  return date.toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function normalizeNotification(
+  value: unknown,
+  index: number,
+): NotificationItem | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
   }
 
-  if (role === "admin") {
-    return [
-      {
-        id: "admin-welcome",
-        title: "Welcome to the admin workspace",
-        description:
-          "Manage customers, managers, packages, and platform activity from here.",
-        time: "Just now",
-        read: false,
-      },
-      {
-        id: "admin-review",
-        title: "Platform setup is ready",
-        description:
-          "Bookings, categories, and transactions each have a dedicated page.",
-        time: "Today",
-        read: false,
-      },
-    ];
-  }
+  const record = value as Record<string, unknown>;
+  const message =
+    typeof record.message === "string" ? record.message.trim() : "";
+  if (!message) return null;
 
-  return [
-    {
-      id: "customer-welcome",
-      title: "Welcome to your customer dashboard",
-      description:
-        "Bookings, package browsing, and profile settings will live here.",
-      time: "Just now",
-      read: false,
-    },
-    {
-      id: "customer-plan",
-      title: "Plan your next event",
-      description:
-        "Browse packages to compare menus and pricing for your guest count.",
-      time: "Today",
-      read: false,
-    },
-  ];
+  const rawId =
+    typeof record._id === "string"
+      ? record._id
+      : typeof record.id === "string"
+        ? record.id
+        : "";
+  const type = typeof record.type === "string" ? record.type.trim() : "";
+
+  return {
+    id: rawId || `notification-${index}`,
+    title: NOTIFICATION_TITLES[type] ?? "Update",
+    description: message,
+    time: formatNotificationTime(record.createdAt),
+    read: record.read === true,
+  };
 }
 
 function getInitials(name?: string | null) {
@@ -157,13 +162,55 @@ export function Header({
   const user = session?.user;
 
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    getInitialNotifications(role),
-  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationsStatus, setNotificationsStatus] =
+    useState<NotificationsStatus>("idle");
+  const [notificationsError, setNotificationsError] = useState("");
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const menuAreaRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter((item) => !item.read).length;
+  const userId = user?.id;
+
+  const loadNotifications = useCallback(async () => {
+    if (!userId) return;
+
+    setNotificationsStatus("loading");
+    setNotificationsError("");
+
+    try {
+      const payload = await api.get<unknown>("/notifications", {
+        cache: "no-store",
+      });
+      const items = extractApiList(payload)
+        .map((item, index) => normalizeNotification(item, index))
+        .filter((item): item is NotificationItem => item !== null);
+
+      setNotifications(items);
+      setNotificationsStatus("success");
+    } catch (error) {
+      setNotificationsStatus("error");
+      setNotificationsError(
+        getApiErrorMessage(error, "Unable to load notifications."),
+      );
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setNotifications([]);
+      setNotificationsStatus("idle");
+      return;
+    }
+
+    void loadNotifications();
+  }, [userId, loadNotifications]);
+
+  useEffect(() => {
+    if (openMenu !== "notifications" || !userId) return;
+    void loadNotifications();
+  }, [openMenu, userId, loadNotifications]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -189,10 +236,44 @@ export function Header({
     setOpenMenu((current) => (current === menu ? null : menu));
   }
 
-  function markAllRead() {
+  async function markNotificationRead(id: string) {
+    const target = notifications.find((item) => item.id === id);
+    if (!target || target.read) return;
+
+    const previous = notifications;
+    setNotifications((items) =>
+      items.map((item) => (item.id === id ? { ...item, read: true } : item)),
+    );
+
+    try {
+      await api.patch(`/notifications/${encodeURIComponent(id)}/read`);
+    } catch (error) {
+      setNotifications(previous);
+      toast.error(
+        getApiErrorMessage(error, "Unable to mark the notification as read."),
+      );
+    }
+  }
+
+  async function markAllRead() {
+    if (isMarkingAll || unreadCount === 0) return;
+
+    const previous = notifications;
+    setIsMarkingAll(true);
     setNotifications((items) =>
       items.map((item) => ({ ...item, read: true })),
     );
+
+    try {
+      await api.patch("/notifications/read-all");
+    } catch (error) {
+      setNotifications(previous);
+      toast.error(
+        getApiErrorMessage(error, "Unable to mark notifications as read."),
+      );
+    } finally {
+      setIsMarkingAll(false);
+    }
   }
 
   async function handleSignOut() {
@@ -314,42 +395,77 @@ export function Header({
                 <button
                   type="button"
                   onClick={markAllRead}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  disabled={isMarkingAll}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <CheckCheck className="size-3.5" aria-hidden="true" />
-                  Mark all read
+                  {isMarkingAll ? "Updating..." : "Mark all read"}
                 </button>
               )}
             </div>
             <div className="max-h-80 overflow-y-auto py-1">
-              {notifications.map((item) => (
+              {notificationsStatus === "loading" && notifications.length === 0 ? (
                 <div
-                  key={item.id}
-                  className={cn(
-                    "flex gap-3 rounded-xl px-3 py-2.5",
-                    !item.read && "bg-accent/45",
-                  )}
+                  role="status"
+                  className="flex items-center gap-2.5 px-3 py-6 text-sm text-muted-foreground"
                 >
-                  <span
-                    className={cn(
-                      "mt-1.5 size-2 shrink-0 rounded-full",
-                      item.read ? "bg-border" : "bg-primary",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">
-                      {item.title}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                      {item.description}
-                    </p>
-                    <p className="mt-1.5 text-[11px] font-medium text-muted-foreground/80">
-                      {item.time}
-                    </p>
-                  </div>
+                  <Spinner size="sm" />
+                  Loading notifications...
                 </div>
-              ))}
+              ) : notificationsStatus === "error" &&
+                notifications.length === 0 ? (
+                <div className="px-3 py-5 text-center">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {notificationsError || "Unable to load notifications."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadNotifications()}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                    Try again
+                  </button>
+                </div>
+              ) : notifications.length === 0 ? (
+                <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                  No notifications yet. Booking and payment updates will appear
+                  here.
+                </p>
+              ) : (
+                notifications.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void markNotificationRead(item.id)}
+                    className={cn(
+                      "flex w-full gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                      !item.read ? "bg-accent/45 hover:bg-accent/70" : "hover:bg-muted/60",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        item.read ? "bg-border" : "bg-primary",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-foreground">
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                        {item.description}
+                      </span>
+                      {item.time && (
+                        <span className="mt-1.5 block text-[11px] font-medium text-muted-foreground/80">
+                          {item.time}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         )}

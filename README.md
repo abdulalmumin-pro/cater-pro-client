@@ -12,8 +12,9 @@ CaterPro is a catering marketplace web client where customers discover and book 
 - Customer workspace: overview, booking requests and details, package catalog, payment history, and profile.
 - Manager workspace: overview, package creation/editing with image upload, booking requests, confirmed events, payments, and business profile.
 - Admin workspace: overview, manager/customer/package/category management, bookings, and transactions.
-- Payment initiation and verification flow with success, failure, and cancellation pages.
-- AI assistant chat widget, dashboard charts, toast notifications, loading/error states, and responsive layouts for mobile, tablet, and desktop.
+- Full-payment flow through SSLCommerz after an event is completed, with server-side gateway verification and success, failure, and cancellation pages.
+- Real in-app notifications for booking status changes and successful payments, with per-item and mark-all-read controls.
+- AI assistant chat widget grounded in live package data, dashboard charts, toast notifications, loading/error states, and responsive layouts for mobile, tablet, and desktop.
 - Accessible UI primitives with visible focus states, hover feedback, and keyboard-scrollable data tables.
 
 ## Tech Stack
@@ -60,6 +61,8 @@ Create a `.env.local` file in the project root and configure the following varia
 - `GOOGLE_CLIENT_ID` — Google OAuth client ID
 - `GOOGLE_CLIENT_SECRET` — Google OAuth client secret
 - `IMGBB_API_KEY` — ImgBB API key for package image uploads
+
+The sibling API server additionally needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, and `SSLCOMMERZ_SANDBOX` (default `true`) to enable the online payment flow. Until those are configured, payment initiation returns a clear `503` message instead of marking a booking paid.
 
 ## How to Run
 

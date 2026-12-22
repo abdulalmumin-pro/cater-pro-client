@@ -47,6 +47,16 @@ const ACTIVE_STATUSES = new Set<BookingStatus>([
 const selectClass =
   "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/25";
 
+function toDateInputValue(value: string | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function BookingsSkeleton() {
   return (
     <div className="space-y-5" aria-label="Loading bookings" aria-busy="true">
@@ -68,6 +78,7 @@ export function AdminBookings() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("All");
   const [managerFilter, setManagerFilter] = useState("All");
+  const [eventDateFilter, setEventDateFilter] = useState("");
   const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(
     null,
   );
@@ -165,6 +176,12 @@ export function AdminBookings() {
       if (managerFilter !== "All" && booking.managerId !== managerFilter) {
         return false;
       }
+      if (
+        eventDateFilter &&
+        toDateInputValue(booking.eventDate) !== eventDateFilter
+      ) {
+        return false;
+      }
       if (!debouncedSearch) return true;
 
       const haystack = [
@@ -190,6 +207,7 @@ export function AdminBookings() {
   }, [
     bookings,
     debouncedSearch,
+    eventDateFilter,
     managerFilter,
     paymentFilter,
     statusFilter,
@@ -199,13 +217,15 @@ export function AdminBookings() {
     search.trim() !== "" ||
     statusFilter !== "All" ||
     paymentFilter !== "All" ||
-    managerFilter !== "All";
+    managerFilter !== "All" ||
+    eventDateFilter !== "";
 
   function clearFilters() {
     setSearch("");
     setStatusFilter("All");
     setPaymentFilter("All");
     setManagerFilter("All");
+    setEventDateFilter("");
   }
 
   return (
@@ -259,8 +279,8 @@ export function AdminBookings() {
           </div>
 
           <section className="rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,minmax(0,12rem))]">
-              <div className="relative">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_repeat(4,minmax(0,11rem))]">
+              <div className="relative sm:col-span-2 xl:col-span-1">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                   aria-hidden="true"
@@ -338,6 +358,20 @@ export function AdminBookings() {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label htmlFor="admin-bookings-date" className="sr-only">
+                  Filter by event date
+                </label>
+                <input
+                  id="admin-bookings-date"
+                  type="date"
+                  value={eventDateFilter}
+                  onChange={(event) => setEventDateFilter(event.target.value)}
+                  aria-label="Filter by event date"
+                  className={selectClass}
+                />
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
@@ -371,7 +405,7 @@ export function AdminBookings() {
             <EmptyState
               icon={<Search className="size-6" aria-hidden="true" />}
               title="No bookings match your filters"
-              description="Try a different search term, status, payment status, or manager."
+              description="Try a different search term, status, payment status, manager, or event date."
               action={
                 <Button
                   type="button"

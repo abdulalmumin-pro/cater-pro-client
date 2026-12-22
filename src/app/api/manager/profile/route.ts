@@ -27,6 +27,7 @@ interface SessionUser {
   image?: string | null;
   phone?: string | null;
   role?: string | null;
+  isActive?: boolean | null;
 }
 
 type ProfileMongoGlobal = typeof globalThis & {
@@ -82,6 +83,16 @@ async function getManagerSession(): Promise<
       response: jsonError(
         "You must be signed in to manage your business profile.",
         401,
+      ),
+    };
+  }
+
+  if (user.isActive === false) {
+    return {
+      ok: false,
+      response: jsonError(
+        "Your manager account is inactive. Contact an admin for access.",
+        403,
       ),
     };
   }

@@ -52,9 +52,14 @@ function resolveVariant(
 export function PaymentVerification({ outcome }: PaymentVerificationProps) {
   const searchParams = useSearchParams();
   const transactionId = getTransactionIdFromSearchParams(searchParams);
+  const validationId =
+    searchParams.get("val_id")?.trim() ||
+    searchParams.get("valId")?.trim() ||
+    searchParams.get("validation_id")?.trim() ||
+    "";
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<VerificationResult | null>(null);
-  const requestKey = `${outcome}\u0000${transactionId}\u0000${attempt}`;
+  const requestKey = `${outcome}\u0000${transactionId}\u0000${validationId}\u0000${attempt}`;
 
   useEffect(() => {
     if (!transactionId) return;
@@ -63,7 +68,10 @@ export function PaymentVerification({ outcome }: PaymentVerificationProps) {
 
     async function verify() {
       try {
-        const payment = await verifyBookingPayment(transactionId);
+        const payment = await verifyBookingPayment(
+          transactionId,
+          validationId ? { val_id: validationId } : undefined,
+        );
 
         if (!active) return;
 
@@ -109,9 +117,13 @@ export function PaymentVerification({ outcome }: PaymentVerificationProps) {
     return () => {
       active = false;
     };
-  }, [outcome, requestKey, transactionId]);
+  }, [outcome, requestKey, transactionId, validationId]);
 
   if (!transactionId) {
+    if (outcome !== "success") {
+      return <PaymentResult variant={outcome} />;
+    }
+
     return (
       <PaymentResult
         variant="error"

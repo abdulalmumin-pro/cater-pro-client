@@ -49,22 +49,33 @@ function SidebarContent({
           collapsed && "justify-center px-2",
         )}
       >
-        <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15"
-          title={collapsed ? roleConfig.workspaceLabel : undefined}
+        <Link
+          href="/"
+          onClick={onNavigate}
+          aria-label="CaterPro — go to homepage"
+          title={collapsed ? "CaterPro — go to homepage" : undefined}
+          className={cn(
+            "flex min-w-0 items-center gap-3 rounded-xl transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            collapsed ? "justify-center" : "flex-1",
+          )}
         >
-          <WorkspaceIcon className="size-5" aria-hidden="true" />
-        </span>
-        {!collapsed && (
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-              CaterPro
-            </p>
-            <p className="truncate font-heading text-base font-semibold text-foreground">
-              {roleConfig.workspaceLabel}
-            </p>
-          </div>
-        )}
+          <span
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15"
+            title={collapsed ? roleConfig.workspaceLabel : undefined}
+          >
+            <WorkspaceIcon className="size-5" aria-hidden="true" />
+          </span>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+                CaterPro
+              </p>
+              <p className="truncate font-heading text-base font-semibold text-foreground">
+                {roleConfig.workspaceLabel}
+              </p>
+            </div>
+          )}
+        </Link>
         {mobile && (
           <button
             type="button"

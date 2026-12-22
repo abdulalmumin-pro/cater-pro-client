@@ -221,7 +221,7 @@ export function CustomerOverview() {
           href="/dashboard/customer/bookings"
         />
         <StatCard
-          title="Confirmed events"
+          title="Confirmed bookings"
           value={formatNumber(stats.confirmedBookings)}
           description="Bookings accepted by your caterer."
           icon={CalendarDays}
@@ -237,7 +237,7 @@ export function CustomerOverview() {
           href="/dashboard/customer/bookings"
         />
         <StatCard
-          title="Total paid"
+          title="Total amount paid"
           value={formatCurrency(stats.totalPaid)}
           description="Verified payments across your bookings."
           icon={Wallet}
