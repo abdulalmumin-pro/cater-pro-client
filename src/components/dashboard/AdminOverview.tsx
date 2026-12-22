@@ -46,12 +46,12 @@ const ACTIVE_BOOKING_STATUSES: BookingStatus[] = [
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" aria-label="Loading overview" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Skeleton className="h-80 w-full rounded-2xl" />
         <Skeleton className="h-80 w-full rounded-2xl" />
       </div>
@@ -241,7 +241,7 @@ export function AdminOverview() {
     <div className="space-y-6">
       {header}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((card) => (
           <StatCard
             key={card.title}
@@ -255,7 +255,7 @@ export function AdminOverview() {
         ))}
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

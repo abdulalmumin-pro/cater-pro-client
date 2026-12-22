@@ -58,7 +58,7 @@ export function AuthShell({
       />
 
       <Container className="relative flex flex-1 flex-col justify-center py-10 sm:py-14">
-        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-16">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-16">
           <aside className="hidden lg:block">
             <div className="relative overflow-hidden rounded-3xl bg-primary p-10 text-primary-foreground shadow-lg xl:p-12">
               <div
@@ -72,7 +72,7 @@ export function AuthShell({
 
               <Link
                 href="/"
-                className="relative inline-flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/70 focus-visible:ring-offset-4 focus-visible:ring-offset-primary"
+                className="relative inline-flex items-center gap-3 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/70 focus-visible:ring-offset-4 focus-visible:ring-offset-primary"
               >
                 <span className="flex size-11 items-center justify-center rounded-xl bg-primary-foreground text-primary">
                   <UtensilsCrossed className="size-5" aria-hidden="true" />
@@ -116,7 +116,7 @@ export function AuthShell({
           <section className="mx-auto w-full max-w-md lg:max-w-none">
             <Link
               href="/"
-              className="mb-6 inline-flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 lg:hidden"
+              className="mb-6 inline-flex items-center gap-3 rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 lg:hidden"
             >
               <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <UtensilsCrossed className="size-5" aria-hidden="true" />

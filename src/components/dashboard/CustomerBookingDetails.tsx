@@ -101,7 +101,12 @@ function BookingProgressStepper({ status }: { status: Booking["status"] }) {
   const activeIndex = currentIndex >= 0 ? currentIndex : 0;
 
   return (
-    <div className="overflow-x-auto pb-1">
+    <div
+      role="region"
+      aria-label="Booking progress"
+      tabIndex={0}
+      className="relative overflow-x-auto rounded-lg pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+    >
       <ol
         aria-label="Booking progress"
         className="grid min-w-[620px] grid-cols-5 gap-2"
@@ -653,7 +658,12 @@ export function CustomerBookingDetails({
             event is marked Completed.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+          <div
+            role="region"
+            aria-label="Payment history for this booking"
+            tabIndex={0}
+            className="relative mt-4 overflow-x-auto rounded-xl border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+          >
             <table className="w-full min-w-[640px] text-left text-sm">
               <caption className="sr-only">
                 Payment history for this booking
@@ -764,11 +774,11 @@ export function CustomerBookingDetails({
                   No menu items were included in this package snapshot.
                 </p>
               ) : (
-                <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                <ul className="mt-3 grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2">
                   {snapshot.menuItems.map((item, index) => (
                     <li
                       key={item._id ?? `${item.name}-${index}`}
-                      className="rounded-xl border border-border bg-background/60 p-4"
+                      className="h-full rounded-xl border border-border bg-background/60 p-4"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="font-medium text-foreground">

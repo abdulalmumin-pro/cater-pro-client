@@ -156,7 +156,7 @@ export function ManagerEvents() {
       />
 
       {state.status === "success" && state.bookings.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {EVENT_STATUSES.map((status) => (
             <div
               key={status}

@@ -67,7 +67,7 @@ export function Hero() {
       />
 
       <Container className="relative py-14 sm:py-20 lg:py-24">
-        <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16">
           <motion.div
             variants={containerVariants}
             initial={initial}

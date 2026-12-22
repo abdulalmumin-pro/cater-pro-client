@@ -278,7 +278,12 @@ export function ManagerPackages() {
 
       {state.status === "success" && filteredPackages.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-          <div className="overflow-x-auto">
+          <div
+            role="region"
+            aria-label="Your packages"
+            tabIndex={0}
+            className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+          >
             <table className="w-full min-w-[920px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">

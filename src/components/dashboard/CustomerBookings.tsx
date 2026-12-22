@@ -257,7 +257,12 @@ export function CustomerBookings() {
         <>
           {/* Desktop table */}
           <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-xs md:block">
-            <div className="overflow-x-auto">
+            <div
+              role="region"
+              aria-label="Your bookings"
+              tabIndex={0}
+              className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+            >
               <table className="w-full min-w-[920px] text-left text-sm">
                 <caption className="sr-only">
                   Your catering booking requests with event details, statuses,

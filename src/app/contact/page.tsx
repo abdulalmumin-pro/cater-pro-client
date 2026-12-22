@@ -69,7 +69,7 @@ export default function ContactPage() {
 
       <section className="py-12 sm:py-16 lg:py-20">
         <Container>
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
             <div className="space-y-4">
               <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
                 <div className="flex items-center gap-3">

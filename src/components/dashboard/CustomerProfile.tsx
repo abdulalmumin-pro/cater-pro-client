@@ -60,7 +60,7 @@ function ProfileSkeleton() {
           </div>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
@@ -173,7 +173,7 @@ export function CustomerProfile() {
 
         {bookingsState.status === "loading" && (
           <div
-            className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="mt-4 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4"
             aria-label="Loading booking summary"
             aria-busy="true"
           >
@@ -196,7 +196,7 @@ export function CustomerProfile() {
         )}
 
         {bookingsState.status === "success" && (
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-4 grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Total bookings"
               value={formatNumber(bookings.length)}

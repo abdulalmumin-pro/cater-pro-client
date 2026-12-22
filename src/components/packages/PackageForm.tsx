@@ -375,7 +375,7 @@ export function PackageForm({
       aria-busy={isSubmitting}
       className="space-y-6"
     >
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
             <div className="mb-5">
@@ -572,10 +572,10 @@ export function PackageForm({
                 )}
               </div>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5 transition-colors hover:border-primary/40 focus-within:border-primary/50">
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-4 shrink-0 rounded accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                   disabled={isSubmitting}
                   {...register("isActive")}
                 />
@@ -589,10 +589,10 @@ export function PackageForm({
                 </span>
               </label>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/60 p-3.5 transition-colors hover:border-primary/40 focus-within:border-primary/50">
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-4 shrink-0 rounded accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                   disabled={isSubmitting}
                   {...register("isFeatured")}
                 />

@@ -86,7 +86,7 @@ type AddManagerValues = z.infer<typeof addManagerSchema>;
 function ManagersSkeleton() {
   return (
     <div className="space-y-5" aria-label="Loading managers" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
@@ -764,7 +764,7 @@ export function AdminManagers() {
 
       {state.status === "success" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Total managers"
               value={formatNumber(summary.total)}
@@ -885,7 +885,12 @@ export function AdminManagers() {
 
           {filteredManagers.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-              <div className="overflow-x-auto">
+              <div
+                role="region"
+                aria-label="All catering managers"
+                tabIndex={0}
+                className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+              >
                 <table className="w-full min-w-[960px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">

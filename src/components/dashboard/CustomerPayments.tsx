@@ -43,7 +43,7 @@ const selectClass =
 function PaymentsSkeleton() {
   return (
     <div className="space-y-5" aria-label="Loading payments" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
@@ -208,7 +208,7 @@ export function CustomerPayments() {
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Paid"
               value={formatCurrency(totals.paid)}
@@ -348,7 +348,12 @@ export function CustomerPayments() {
                 />
               ) : (
                 <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                  <div className="overflow-x-auto">
+                  <div
+                  role="region"
+                  aria-label="Your payments"
+                  tabIndex={0}
+                  className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+                >
                     <table className="w-full min-w-[920px] text-left text-sm">
                       <caption className="sr-only">
                         Payment transactions for your CaterPro bookings

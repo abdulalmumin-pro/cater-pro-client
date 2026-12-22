@@ -431,7 +431,7 @@ function PackageGallery({
   const activeImage = images[activeIndex] ?? images[0];
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border bg-accent/40 shadow-xs">
         <div
           role="img"
@@ -459,7 +459,7 @@ function PackageGallery({
         <div
           role="group"
           aria-label={`${packageName} image gallery`}
-          className="mt-3 flex gap-3 overflow-x-auto pb-1"
+          className="relative mt-3 flex gap-3 overflow-x-auto rounded-lg pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {images.map((image, index) => (
             <button
@@ -692,7 +692,7 @@ function PackageDetailContent({ pkg }: { pkg: PackageDetail }) {
         <span className="max-w-full truncate">{pkg.name}</span>
       </nav>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
         <PackageGallery
           images={galleryImages}
           packageName={pkg.name}
@@ -700,7 +700,7 @@ function PackageDetailContent({ pkg }: { pkg: PackageDetail }) {
           onSelect={setSelectedImage}
         />
 
-        <div className="flex flex-col justify-center">
+        <div className="min-w-0 flex flex-col justify-center">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <Sparkles className="size-3.5" aria-hidden="true" />
@@ -872,7 +872,7 @@ function PackageDetailContent({ pkg }: { pkg: PackageDetail }) {
           title="Additional info & your caterer"
           headingLevel="h2"
         />
-        <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <AdditionalInfoCard additionalInfo={pkg.additionalInfo} />
           <ManagerCard manager={pkg.manager} />
         </div>
@@ -897,17 +897,17 @@ export function PackageDetailsSkeleton() {
     <div aria-label="Loading package details" aria-busy="true">
       <Skeleton className="h-4 w-32" />
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
-        <div>
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-10">
+        <div className="min-w-0">
           <Skeleton className="aspect-[16/10] w-full rounded-2xl" />
-          <div className="mt-3 flex gap-3">
+          <div className="mt-3 flex gap-3 overflow-hidden">
             {Array.from({ length: 4 }).map((_, index) => (
               <Skeleton key={index} className="h-16 w-24 shrink-0 rounded-lg" />
             ))}
           </div>
         </div>
 
-        <div className="flex flex-col justify-center space-y-4">
+        <div className="min-w-0 flex flex-col justify-center space-y-4">
           <Skeleton className="h-6 w-28 rounded-full" />
           <Skeleton className="h-10 w-4/5" />
           <Skeleton className="h-4 w-full" />

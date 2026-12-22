@@ -31,7 +31,7 @@ export function BookingStatusMixChart({
   }
 
   return (
-    <div className="mt-5 grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+    <div className="mt-5 grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
       <div className="h-60 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>

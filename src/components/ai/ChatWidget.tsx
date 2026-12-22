@@ -151,7 +151,7 @@ function AssistantMarkdown({ content, onNavigate }: AssistantMarkdownProps) {
           ),
           hr: () => <hr className="my-3 border-border" />,
           table: ({ children }) => (
-            <div className="mb-2 overflow-x-auto last:mb-0">
+            <div className="relative mb-2 overflow-x-auto last:mb-0">
               <table className="w-full border-collapse text-left text-xs">
                 {children}
               </table>
@@ -172,7 +172,7 @@ function AssistantMarkdown({ content, onNavigate }: AssistantMarkdownProps) {
               type="checkbox"
               checked={checked}
               readOnly
-              className="mr-1.5 align-middle accent-primary"
+              className="mr-1.5 align-middle accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               {...props}
             />
           ),

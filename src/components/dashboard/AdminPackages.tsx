@@ -54,7 +54,7 @@ const selectClass =
 function PackagesSkeleton() {
   return (
     <div className="space-y-5" aria-label="Loading packages" aria-busy="true">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Skeleton key={index} className="h-36 w-full rounded-2xl" />
         ))}
@@ -320,7 +320,7 @@ export function AdminPackages() {
 
       {state.status === "success" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Total packages"
               value={formatNumber(summary.total)}
@@ -351,7 +351,7 @@ export function AdminPackages() {
           </div>
 
           <section className="rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(2,minmax(0,12rem))]">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(2,minmax(0,12rem))]">
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -454,7 +454,12 @@ export function AdminPackages() {
 
           {filteredPackages.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-              <div className="overflow-x-auto">
+              <div
+                role="region"
+                aria-label="All catering packages"
+                tabIndex={0}
+                className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
+              >
                 <table className="w-full min-w-[1080px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-border bg-background/50 text-xs uppercase tracking-[0.12em] text-muted-foreground">

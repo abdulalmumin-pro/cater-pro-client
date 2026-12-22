@@ -145,7 +145,7 @@ function toBackgroundImage(value: string): string {
 function ProfileSkeleton() {
   return (
     <div
-      className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
+      className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
       aria-label="Loading business profile"
       aria-busy="true"
     >
@@ -263,7 +263,7 @@ function BusinessProfileForm({ profile, onSaved }: BusinessProfileFormProps) {
       onSubmit={handleSubmit(onSubmit)}
       noValidate
       aria-busy={isSubmitting}
-      className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
+      className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]"
     >
       <div className="min-w-0 space-y-6">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">

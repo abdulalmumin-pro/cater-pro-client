@@ -111,7 +111,7 @@ export default function AboutPage() {
     <main className="flex-1 bg-background">
       <section className="border-b border-border bg-secondary/25 py-12 sm:py-16 lg:py-20">
         <Container>
-          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-14">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-14">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
                 About CaterPro
@@ -210,7 +210,7 @@ export default function AboutPage() {
 
       <section className="bg-secondary/20 py-14 sm:py-20">
         <Container>
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
             <div>
               <SectionHeading
                 eyebrow="How it works"
@@ -223,7 +223,7 @@ export default function AboutPage() {
               </div>
             </div>
 
-            <ol className="grid gap-4 sm:grid-cols-2">
+            <ol className="grid auto-rows-fr gap-4 sm:grid-cols-2">
               {steps.map((step) => (
                 <li
                   key={step.number}
@@ -247,7 +247,7 @@ export default function AboutPage() {
 
       <section className="py-14 sm:py-20">
         <Container>
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
             <div>
               <SectionHeading
                 eyebrow="Good to know"
@@ -272,7 +272,7 @@ export default function AboutPage() {
               {faqs.map((faq) => (
                 <li key={faq.question}>
                   <details className="group rounded-2xl border border-border bg-card px-5 shadow-xs transition-colors open:border-primary/30">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-left font-medium text-foreground outline-none marker:hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-details-marker]:hidden">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-left font-medium text-foreground outline-none transition-colors marker:hidden hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-details-marker]:hidden">
                       <span className="font-heading text-base font-semibold sm:text-lg">
                         {faq.question}
                       </span>
