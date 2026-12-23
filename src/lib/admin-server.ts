@@ -25,6 +25,7 @@ import type {
   AdminCustomer,
   AdminManager,
   AdminPackage,
+  AdminTransaction,
 } from "@/types/admin";
 
 export const USERS_COLLECTION = "user";
@@ -32,6 +33,7 @@ export const MANAGERS_COLLECTION = "managers";
 export const PACKAGES_COLLECTION = "packages";
 export const CATEGORIES_COLLECTION = "categories";
 export const BOOKINGS_COLLECTION = "bookings";
+export const PAYMENTS_COLLECTION = "payments";
 
 export type AnyDocument = Document & Record<string, unknown>;
 
@@ -1043,4 +1045,155 @@ export function isManagerRecordActive(
   const authActive = authUser ? authUser.isActive !== false : true;
   const profileActive = profile ? profile.isActive !== false : true;
   return authActive && profileActive;
+}
+
+export async function listAdminTransactions(
+  appDb: Db,
+  authDb: Db,
+): Promise<AdminTransaction[]> {
+  const paymentDocs = await appDb
+    .collection(PAYMENTS_COLLECTION)
+    .find({})
+    .sort({ createdAt: -1 })
+    .limit(1000)
+    .toArray();
+
+  const paymentRecords = paymentDocs
+    .map((raw) => asDocument(raw))
+    .filter((record): record is AnyDocument => record !== null);
+
+  const paymentBookingIds = new Set<string>();
+  const paymentBookingObjectIds: ObjectId[] = [];
+  for (const record of paymentRecords) {
+    const bookingId = stringifyId(record.bookingId);
+    if (!bookingId) continue;
+    paymentBookingIds.add(bookingId);
+    const objectId = toObjectId(bookingId);
+    if (objectId) paymentBookingObjectIds.push(objectId);
+  }
+
+  const [paidBookingDocs, awaitingBookingDocs] = await Promise.all([
+    paymentBookingObjectIds.length > 0
+      ? appDb
+          .collection(BOOKINGS_COLLECTION)
+          .find({ _id: { $in: paymentBookingObjectIds } })
+          .toArray()
+      : Promise.resolve([]),
+    appDb
+      .collection(BOOKINGS_COLLECTION)
+      .find({
+        status: "Completed",
+        paymentStatus: { $in: ["Unpaid", "Failed"] },
+      })
+      .sort({ eventDate: 1 })
+      .limit(1000)
+      .toArray(),
+  ]);
+
+  const bookingDocsById = new Map<string, AnyDocument>();
+  for (const raw of [...paidBookingDocs, ...awaitingBookingDocs]) {
+    const record = asDocument(raw);
+    if (!record) continue;
+    bookingDocsById.set(stringifyId(record._id), record);
+  }
+
+  const [enrichedBookings, userLookup, managerLookup] = await Promise.all([
+    enrichBookings(appDb, authDb, Array.from(bookingDocsById.values())),
+    getUserLookup(authDb),
+    getManagerLookup(appDb, authDb),
+  ]);
+  const bookingMap = new Map(
+    enrichedBookings.map((booking) => [booking._id, booking]),
+  );
+
+  const transactions: AdminTransaction[] = paymentRecords.map((record) => {
+    const paymentId = stringifyId(record._id);
+    const bookingId = stringifyId(record.bookingId);
+    const booking = bookingMap.get(bookingId);
+    const customerId = booking?.customerId ?? stringifyId(record.customerId);
+    const managerId = booking?.managerId ?? stringifyId(record.managerId);
+    const customer = userLookup.get(customerId);
+    const manager = managerLookup.get(managerId);
+    const createdAt =
+      toIsoString(record.createdAt) ??
+      toIsoString(record.updatedAt) ??
+      booking?.createdAt;
+
+    return {
+      _id: paymentId,
+      bookingId,
+      customerId,
+      managerId,
+      ...(booking?.packageId ? { packageId: booking.packageId } : {}),
+      ...(booking?.packageSnapshot
+        ? { packageSnapshot: booking.packageSnapshot }
+        : {}),
+      eventType: booking?.eventType ?? "Catering payment",
+      eventDate: booking?.eventDate ?? "",
+      location: booking?.location ?? "",
+      guestCount: booking?.guestCount ?? 0,
+      ...(booking?.specialInstructions
+        ? { specialInstructions: booking.specialInstructions }
+        : {}),
+      ...(booking?.paymentHistory
+        ? { paymentHistory: booking.paymentHistory }
+        : {}),
+      totalAmount: readNumber(record, "amount") ?? booking?.totalAmount ?? 0,
+      status: booking?.status ?? "Completed",
+      paymentStatus: serializePaymentStatus(record.status),
+      transactionId:
+        readString(record, "transactionId") ?? `payment-${paymentId}`,
+      paymentMethod:
+        readString(record, "method") ??
+        readString(record, "paymentMethod") ??
+        "Online payment",
+      ...(booking?.customerName || customer?.name
+        ? { customerName: booking?.customerName ?? customer?.name }
+        : {}),
+      ...(booking?.customerEmail || customer?.email
+        ? { customerEmail: booking?.customerEmail ?? customer?.email }
+        : {}),
+      ...(booking?.managerName || manager?.name || manager?.businessName
+        ? {
+            managerName:
+              booking?.managerName ?? manager?.name ?? manager?.businessName,
+          }
+        : {}),
+      ...(booking?.managerBusinessName || manager?.businessName
+        ? {
+            managerBusinessName:
+              booking?.managerBusinessName ?? manager?.businessName,
+          }
+        : {}),
+      ...(booking?.packageName
+        ? { packageName: booking.packageName }
+        : booking?.packageSnapshot?.name
+          ? { packageName: booking.packageSnapshot.name }
+          : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(booking?.updatedAt ? { updatedAt: booking.updatedAt } : {}),
+    };
+  });
+
+  const awaitingWithoutPayment = enrichedBookings
+    .filter((booking) => !paymentBookingIds.has(booking._id))
+    .filter(
+      (booking) =>
+        booking.status === "Completed" &&
+        (booking.paymentStatus === "Unpaid" ||
+          booking.paymentStatus === "Failed"),
+    )
+    .map<AdminTransaction>((booking) => ({
+      ...booking,
+      _id: `awaiting-${booking._id}`,
+      bookingId: booking._id,
+      transactionId: "",
+      paymentMethod: "Not started",
+    }));
+
+  return [...transactions, ...awaitingWithoutPayment].sort(
+    (a, b) =>
+      new Date(b.createdAt ?? 0).getTime() -
+      new Date(a.createdAt ?? 0).getTime(),
+  );
 }

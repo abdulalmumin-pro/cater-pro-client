@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   MapPin,
+  UserRound,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
@@ -17,6 +18,7 @@ interface BookingListItemProps {
   href?: string;
   actions?: ReactNode;
   showPayment?: boolean;
+  showCustomer?: boolean;
   className?: string;
 }
 
@@ -25,10 +27,14 @@ export function BookingListItem({
   href,
   actions,
   showPayment = true,
+  showCustomer = false,
   className,
 }: BookingListItemProps) {
   const packageName =
     booking.packageSnapshot?.name ?? "Catering package";
+  const hasCustomerInfo = Boolean(
+    booking.customerName || booking.customerEmail,
+  );
 
   return (
     <article
@@ -54,6 +60,23 @@ export function BookingListItem({
             )}
           </div>
         </div>
+
+        {showCustomer && hasCustomerInfo && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border/70 bg-background/40 px-3 py-2 text-sm">
+            <UserRound
+              className="size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <span className="font-medium text-foreground">
+              {booking.customerName ?? "Customer"}
+            </span>
+            {booking.customerEmail && (
+              <span className="truncate text-xs text-muted-foreground">
+                {booking.customerEmail}
+              </span>
+            )}
+          </div>
+        )}
 
         <dl className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
           <div className="flex items-start gap-2 rounded-xl bg-background/60 p-3">

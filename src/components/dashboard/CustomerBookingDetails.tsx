@@ -197,6 +197,11 @@ export function CustomerBookingDetails({
   const [payOpen, setPayOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Card");
   const [isPaying, setIsPaying] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const { state: paymentsState, refresh: refreshPayments } =
     useCustomerPayments();
 
@@ -301,6 +306,50 @@ export function CustomerBookingDetails({
         ),
       );
       setIsPaying(false);
+    }
+  }
+
+  async function handleReviewSubmit() {
+    if (reviewSubmitting) return;
+    const comment = reviewComment.trim();
+
+    if (!comment) {
+      setReviewError("Share a short comment about the catering service.");
+      return;
+    }
+
+    if (comment.length > 2000) {
+      setReviewError("Comment must be at most 2000 characters.");
+      return;
+    }
+
+    setReviewSubmitting(true);
+    setReviewError("");
+
+    try {
+      await api.post("/reviews", {
+        bookingId,
+        rating: reviewRating,
+        comment,
+      });
+      setReviewSubmitted(true);
+      setReviewComment("");
+      toast.success("Review submitted.", {
+        description: "Thank you for sharing your experience with other customers.",
+      });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setReviewSubmitted(true);
+        setReviewComment("");
+      }
+      setReviewError(
+        getApiErrorMessage(
+          error,
+          "Unable to submit your review. Please try again.",
+        ),
+      );
+    } finally {
+      setReviewSubmitting(false);
     }
   }
 
@@ -721,6 +770,96 @@ export function CustomerBookingDetails({
           </div>
         )}
       </section>
+
+      {booking.status === "Completed" && (
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
+          <h2 className="font-heading text-xl font-semibold text-foreground">
+            Review this catering service
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Completed events can leave one review for {packageName}. Your
+            feedback helps other customers choose a caterer.
+          </p>
+
+          {reviewSubmitted ? (
+            <p
+              role="status"
+              className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed text-foreground"
+            >
+              Thank you for reviewing this booking. Your review is now visible
+              on the package page.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-4">
+              <fieldset>
+                <legend className="text-sm font-medium text-foreground">
+                  Rating
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setReviewRating(value)}
+                      aria-pressed={reviewRating === value}
+                      aria-label={`${value} out of 5 stars`}
+                      disabled={reviewSubmitting}
+                      className={cn(
+                        "inline-flex h-10 min-w-10 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60",
+                        reviewRating === value
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                      )}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div>
+                <label
+                  htmlFor="booking-review-comment"
+                  className="text-sm font-medium text-foreground"
+                >
+                  Comment
+                </label>
+                <textarea
+                  id="booking-review-comment"
+                  value={reviewComment}
+                  onChange={(event) => {
+                    setReviewComment(event.target.value);
+                    if (reviewError) setReviewError("");
+                  }}
+                  rows={4}
+                  maxLength={2000}
+                  disabled={reviewSubmitting}
+                  placeholder="Tell other customers about the food, service, and overall experience..."
+                  aria-invalid={reviewError ? true : undefined}
+                  className="mt-1.5 w-full resize-y rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground shadow-xs outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60"
+                />
+              </div>
+
+              {reviewError && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {reviewError}
+                </p>
+              )}
+
+              <Button
+                type="button"
+                onClick={handleReviewSubmit}
+                disabled={reviewSubmitting}
+              >
+                {reviewSubmitting && (
+                  <Spinner size="sm" className="text-current" />
+                )}
+                {reviewSubmitting ? "Submitting review..." : "Submit review"}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

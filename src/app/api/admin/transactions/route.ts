@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getAdminDbs,
   jsonError,
-  listAdminBookings,
+  listAdminTransactions,
   requireAdmin,
 } from "@/lib/admin-server";
 
@@ -12,7 +12,7 @@ export async function GET() {
 
   try {
     const { appDb, authDb } = await getAdminDbs();
-    const transactions = await listAdminBookings(appDb, authDb);
+    const transactions = await listAdminTransactions(appDb, authDb);
     return NextResponse.json({ success: true, data: transactions });
   } catch (error) {
     console.error("Failed to load admin transactions:", error);

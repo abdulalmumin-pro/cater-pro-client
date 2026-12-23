@@ -220,6 +220,7 @@ export function ImageUploadField({
           accept={[...ALLOWED_IMAGE_TYPES].join(",")}
           className="sr-only"
           tabIndex={-1}
+          aria-label={`Upload ${label.toLowerCase()}`}
           onChange={handleFileChange}
           disabled={controlsDisabled}
         />

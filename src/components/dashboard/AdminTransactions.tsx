@@ -26,16 +26,20 @@ import { adminApi } from "@/lib/admin-api";
 import { getApiErrorMessage } from "@/lib/data";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import { PAYMENT_STATUSES, type PaymentStatus } from "@/types";
-import type { AdminBooking } from "@/types/admin";
+import type { AdminTransaction } from "@/types/admin";
 
 type TransactionsState =
   | { status: "loading" }
-  | { status: "success"; transactions: AdminBooking[] }
+  | { status: "success"; transactions: AdminTransaction[] }
   | { status: "error"; message: string };
 
 type PaymentFilter = "All" | PaymentStatus;
 
-const AWAITING_PAYMENT_STATUSES = new Set<PaymentStatus>(["Unpaid", "Failed"]);
+const AWAITING_PAYMENT_STATUSES = new Set<PaymentStatus>([
+  "Unpaid",
+  "Pending",
+  "Failed",
+]);
 
 const selectClass =
   "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-xs outline-none focus:border-primary focus:ring-2 focus:ring-ring/25 sm:w-52";
@@ -59,8 +63,8 @@ function TransactionsSkeleton() {
   );
 }
 
-function getEventTime(booking: AdminBooking): number {
-  const time = new Date(booking.eventDate).getTime();
+function getEventTime(transaction: AdminTransaction): number {
+  const time = new Date(transaction.eventDate).getTime();
   return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
 }
 
@@ -69,9 +73,8 @@ export function AdminTransactions() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("All");
-  const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(
-    null,
-  );
+  const [selectedTransaction, setSelectedTransaction] =
+    useState<AdminTransaction | null>(null);
   const debouncedSearch = useDebounce(search.trim().toLowerCase(), 300);
 
   const refresh = useCallback(() => {
@@ -86,7 +89,7 @@ export function AdminTransactions() {
       try {
         const response = await adminApi.get<{
           success: boolean;
-          data: AdminBooking[];
+          data: AdminTransaction[];
         }>("/transactions");
         if (!active) return;
         setState({ status: "success", transactions: response.data });
@@ -114,6 +117,31 @@ export function AdminTransactions() {
     [state],
   );
 
+  const awaitingTransactions = useMemo(() => {
+    const paidBookingIds = new Set(
+      transactions
+        .filter((transaction) => transaction.paymentStatus === "Paid")
+        .map((transaction) => transaction.bookingId || transaction._id),
+    );
+    const seenBookingIds = new Set<string>();
+    const awaiting: AdminTransaction[] = [];
+
+    for (const transaction of transactions) {
+      const bookingKey = transaction.bookingId || transaction._id;
+      if (transaction.status !== "Completed") continue;
+      if (!AWAITING_PAYMENT_STATUSES.has(transaction.paymentStatus)) continue;
+      // A booking that already has a successful payment must not be counted as
+      // awaiting payment just because an earlier attempt failed.
+      if (paidBookingIds.has(bookingKey) || seenBookingIds.has(bookingKey)) {
+        continue;
+      }
+      seenBookingIds.add(bookingKey);
+      awaiting.push(transaction);
+    }
+
+    return awaiting.sort((a, b) => getEventTime(a) - getEventTime(b));
+  }, [transactions]);
+
   const totals = useMemo(() => {
     const result = {
       paid: 0,
@@ -122,72 +150,76 @@ export function AdminTransactions() {
       refunded: 0,
       paidCount: 0,
       pendingCount: 0,
-      awaitingCount: 0,
+      awaitingCount: awaitingTransactions.length,
       refundedCount: 0,
     };
 
-    for (const booking of transactions) {
-      const amount = Number.isFinite(booking.totalAmount)
-        ? booking.totalAmount
+    for (const transaction of transactions) {
+      const amount = Number.isFinite(transaction.totalAmount)
+        ? transaction.totalAmount
         : 0;
 
-      switch (booking.paymentStatus) {
-        case "Paid":
-          result.paid += amount;
-          result.paidCount += 1;
-          break;
-        case "Pending":
-          result.pending += amount;
-          result.pendingCount += 1;
-          break;
-        case "Refunded":
-          result.refunded += amount;
-          result.refundedCount += 1;
-          break;
-        case "Failed":
-        case "Unpaid":
-        default:
-          result.awaiting += amount;
-          result.awaitingCount += 1;
-          break;
+      if (transaction.paymentStatus === "Paid") {
+        result.paid += amount;
+        result.paidCount += 1;
+        continue;
+      }
+
+      if (transaction.paymentStatus === "Refunded") {
+        result.refunded += amount;
+        result.refundedCount += 1;
+        continue;
+      }
+
+      if (transaction.paymentStatus === "Pending") {
+        result.pending += amount;
+        result.pendingCount += 1;
       }
     }
 
-    return result;
-  }, [transactions]);
+    result.awaiting = awaitingTransactions.reduce(
+      (sum, transaction) =>
+        sum +
+        (Number.isFinite(transaction.totalAmount)
+          ? transaction.totalAmount
+          : 0),
+      0,
+    );
 
-  const awaitingBookings = useMemo(
-    () =>
-      transactions
-        .filter((booking) =>
-          AWAITING_PAYMENT_STATUSES.has(booking.paymentStatus),
-        )
-        .sort((a, b) => getEventTime(a) - getEventTime(b)),
-    [transactions],
-  );
+    return result;
+  }, [awaitingTransactions, transactions]);
 
   const filteredTransactions = useMemo(() => {
-    return transactions.filter((booking) => {
+    return transactions.filter((transaction) => {
       if (
         paymentFilter !== "All" &&
-        booking.paymentStatus !== paymentFilter
+        transaction.paymentStatus !== paymentFilter
       ) {
         return false;
       }
       if (!debouncedSearch) return true;
 
       const haystack = [
-        booking._id,
-        booking.eventType,
-        booking.location,
-        booking.status,
-        booking.paymentStatus,
-        booking.packageSnapshot?.name ?? "",
-        booking.packageName ?? "",
-        booking.customerName ?? "",
-        booking.customerEmail ?? "",
-        booking.managerName ?? "",
-        booking.managerBusinessName ?? "",
+        transaction._id,
+        transaction.bookingId,
+        transaction.transactionId,
+        transaction.paymentMethod,
+        transaction.eventType,
+        transaction.location,
+        transaction.status,
+        transaction.paymentStatus,
+        transaction.packageSnapshot?.name ?? "",
+        transaction.packageName ?? "",
+        transaction.customerName ?? "",
+        transaction.customerEmail ?? "",
+        transaction.managerName ?? "",
+        transaction.managerBusinessName ?? "",
+        ...(transaction.paymentHistory ?? []).flatMap((payment) => [
+          payment.transactionId ?? "",
+          payment.method ?? "",
+          payment.status ?? "",
+          payment._id ?? "",
+        ]),
       ]
         .join(" ")
         .toLowerCase();
@@ -229,9 +261,9 @@ export function AdminTransactions() {
               aria-hidden="true"
             />
             <p>
-              Transaction figures are derived from platform booking records and
-              their payment status. Each booking&apos;s payment history is
-              available from its detail view.
+              Transaction figures are derived from verified payment records and
+              completed bookings that are still awaiting payment. Refunded and
+              failed attempts remain visible in the transaction list.
             </p>
           </div>
 
@@ -239,7 +271,7 @@ export function AdminTransactions() {
             <StatCard
               title="Received revenue"
               value={formatCurrency(totals.paid)}
-              description={`${formatNumber(totals.paidCount)} paid booking${totals.paidCount === 1 ? "" : "s"} across the platform.`}
+              description={`${formatNumber(totals.paidCount)} successful payment${totals.paidCount === 1 ? "" : "s"} across the platform.`}
               icon={Wallet}
               tone="success"
             />
@@ -253,14 +285,14 @@ export function AdminTransactions() {
             <StatCard
               title="Awaiting payment"
               value={formatCurrency(totals.awaiting)}
-              description={`${formatNumber(totals.awaitingCount)} unpaid or failed booking${totals.awaitingCount === 1 ? "" : "s"}.`}
+              description={`${formatNumber(totals.awaitingCount)} completed event${totals.awaitingCount === 1 ? "" : "s"} still awaiting payment.`}
               icon={Clock}
               tone="neutral"
             />
             <StatCard
               title="Refunded"
               value={formatCurrency(totals.refunded)}
-              description={`${formatNumber(totals.refundedCount)} refunded booking${totals.refundedCount === 1 ? "" : "s"}.`}
+              description={`${formatNumber(totals.refundedCount)} refunded payment${totals.refundedCount === 1 ? "" : "s"}.`}
               icon={RotateCcw}
               tone="primary"
             />
@@ -288,37 +320,37 @@ export function AdminTransactions() {
                       Awaiting payment
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      Bookings marked Unpaid or Failed that still need payment
-                      collection.
+                      Completed events with an unpaid, pending, or failed
+                      payment that still need collection.
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/25 bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">
                     <Clock className="size-3.5" aria-hidden="true" />
-                    {formatNumber(awaitingBookings.length)} booking
-                    {awaitingBookings.length === 1 ? "" : "s"} ·{" "}
+                    {formatNumber(awaitingTransactions.length)} booking
+                    {awaitingTransactions.length === 1 ? "" : "s"} ·{" "}
                     {formatCurrency(totals.awaiting)} outstanding
                   </span>
                 </div>
 
-                {awaitingBookings.length === 0 ? (
+                {awaitingTransactions.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border bg-card p-5 text-sm text-muted-foreground">
-                    No bookings are awaiting payment. Every unpaid balance has
-                    been settled or is currently processing.
+                    No completed events are awaiting payment. Every completed
+                    event is either paid or refunded.
                   </div>
                 ) : (
                   <div className="space-y-3 rounded-2xl border border-warning/25 bg-warning/[0.04] p-3 sm:p-4">
-                    {awaitingBookings.map((booking) => (
+                    {awaitingTransactions.map((transaction) => (
                       <BookingListItem
-                        key={booking._id}
-                        booking={booking}
+                        key={transaction.bookingId || transaction._id}
+                        booking={transaction}
                         className="border-warning/30 bg-card"
                         actions={
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            aria-label={`View payment details for ${booking.eventType}`}
-                            onClick={() => setSelectedBooking(booking)}
+                            aria-label={`View payment details for ${transaction.eventType}`}
+                            onClick={() => setSelectedTransaction(transaction)}
                           >
                             <Eye aria-hidden="true" />
                             View details
@@ -336,7 +368,8 @@ export function AdminTransactions() {
                     All transactions
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Every booking record with its payment status and amount.
+                    Every payment attempt with its transaction ID, method,
+                    amount, and status.
                   </p>
                 </div>
 
@@ -484,38 +517,41 @@ export function AdminTransactions() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border/70">
-                          {filteredTransactions.map((booking) => (
+                          {filteredTransactions.map((transaction) => (
                             <tr
-                              key={booking._id}
+                              key={transaction._id}
                               className="align-middle transition-colors hover:bg-background/40"
                             >
                               <td className="py-4 pr-4 pl-5">
-                                <div className="min-w-0 max-w-[230px]">
+                                <div className="min-w-0 max-w-[250px]">
                                   <p className="truncate font-semibold text-foreground">
-                                    {booking.eventType}
+                                    {transaction.eventType}
                                   </p>
                                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                    {booking.packageSnapshot?.name ??
-                                      booking.packageName ??
+                                    {transaction.packageSnapshot?.name ??
+                                      transaction.packageName ??
                                       "Catering package"}
                                   </p>
-                                  <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                                    #{booking._id.slice(-8).toUpperCase()}
+                                  <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+                                    {transaction.transactionId
+                                      ? `Txn ${transaction.transactionId}`
+                                      : `Booking #${(transaction.bookingId || transaction._id).slice(-8).toUpperCase()}`}
                                   </p>
                                 </div>
                               </td>
                               <td className="px-4 py-4">
                                 <p className="max-w-[160px] truncate text-foreground">
-                                  {booking.customerName || "Customer"}
+                                  {transaction.customerName || "Customer"}
                                 </p>
                                 <p className="mt-0.5 max-w-[160px] truncate text-xs text-muted-foreground">
-                                  {booking.customerEmail || booking.customerId}
+                                  {transaction.customerEmail ||
+                                    transaction.customerId}
                                 </p>
                               </td>
                               <td className="px-4 py-4">
                                 <p className="max-w-[170px] truncate text-foreground">
-                                  {booking.managerBusinessName ||
-                                    booking.managerName ||
+                                  {transaction.managerBusinessName ||
+                                    transaction.managerName ||
                                     "Unassigned"}
                                 </p>
                               </td>
@@ -525,28 +561,35 @@ export function AdminTransactions() {
                                     className="size-3.5 text-primary"
                                     aria-hidden="true"
                                   />
-                                  {formatDate(booking.eventDate)}
+                                  {formatDate(transaction.eventDate)}
                                 </span>
                               </td>
                               <td className="px-4 py-4 text-right font-semibold whitespace-nowrap text-foreground">
-                                {formatCurrency(booking.totalAmount)}
+                                {formatCurrency(transaction.totalAmount)}
                               </td>
                               <td className="px-4 py-4">
-                                <StatusBadge status={booking.status} />
+                                <StatusBadge status={transaction.status} />
                               </td>
                               <td className="px-4 py-4">
-                                <StatusBadge
-                                  status={booking.paymentStatus}
-                                  kind="payment"
-                                />
+                                <div className="flex flex-col items-start gap-1">
+                                  <StatusBadge
+                                    status={transaction.paymentStatus}
+                                    kind="payment"
+                                  />
+                                  <span className="max-w-[150px] truncate text-xs text-muted-foreground">
+                                    {transaction.paymentMethod || "—"}
+                                  </span>
+                                </div>
                               </td>
                               <td className="py-4 pr-5 pl-4 text-right">
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  aria-label={`View transaction details for ${booking.eventType}`}
-                                  onClick={() => setSelectedBooking(booking)}
+                                  aria-label={`View transaction details for ${transaction.eventType}`}
+                                  onClick={() =>
+                                    setSelectedTransaction(transaction)
+                                  }
                                 >
                                   <Eye aria-hidden="true" />
                                   View
@@ -566,11 +609,11 @@ export function AdminTransactions() {
       )}
 
       <AdminBookingDetailsDialog
-        open={Boolean(selectedBooking)}
+        open={Boolean(selectedTransaction)}
         onOpenChange={(open) => {
-          if (!open) setSelectedBooking(null);
+          if (!open) setSelectedTransaction(null);
         }}
-        booking={selectedBooking}
+        booking={selectedTransaction}
         title="Transaction details"
       />
     </div>

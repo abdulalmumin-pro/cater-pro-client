@@ -81,9 +81,29 @@ export function AdminBookingDetailsDialog({
                   Booking ID
                 </dt>
                 <dd className="mt-0.5 font-mono text-xs break-all text-foreground">
-                  {booking._id}
+                  {booking.bookingId || booking._id}
                 </dd>
               </div>
+              {booking.transactionId !== undefined && (
+                <div>
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Transaction ID
+                  </dt>
+                  <dd className="mt-0.5 font-mono text-xs break-all text-foreground">
+                    {booking.transactionId || "Not started"}
+                  </dd>
+                </div>
+              )}
+              {booking.paymentMethod && (
+                <div>
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Payment method
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-foreground">
+                    {booking.paymentMethod}
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-xs font-medium text-muted-foreground">
                   Package

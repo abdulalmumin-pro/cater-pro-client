@@ -13,13 +13,20 @@ import type {
   AdminTopPackage,
 } from "@/types/admin";
 import {
+  asDocument,
   getAdminDbs,
   jsonError,
   listAdminBookings,
   listAdminPackages,
   listCategories,
   listManagers,
+  PAYMENTS_COLLECTION,
+  readNumber,
+  readString,
   requireAdmin,
+  stringifyId,
+  toIsoString,
+  type AnyDocument,
 } from "@/lib/admin-server";
 
 const ACTIVE_STATUSES = new Set<BookingStatus>([
@@ -28,18 +35,27 @@ const ACTIVE_STATUSES = new Set<BookingStatus>([
   "In Progress",
 ]);
 
+const AWAITING_PAYMENT_STATUSES = new Set<PaymentStatus>([
+  "Unpaid",
+  "Pending",
+  "Failed",
+]);
+
 function getLastSixMonths(): AdminMonthlyPoint[] {
   const now = new Date();
   const months: AdminMonthlyPoint[] = [];
 
   for (let offset = 5; offset >= 0; offset -= 1) {
-    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    const date = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1),
+    );
     months.push({
-      key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
-      label: date.toLocaleString("en-US", { month: "short" }),
+      key: `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`,
+      label: date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
       fullLabel: date.toLocaleString("en-US", {
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       }),
       revenue: 0,
       bookings: 0,
@@ -53,7 +69,11 @@ function getMonthKey(value: string | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function isPaymentStatus(value: string): value is PaymentStatus {
+  return (PAYMENT_STATUSES as readonly string[]).includes(value);
 }
 
 export async function GET() {
@@ -62,12 +82,27 @@ export async function GET() {
 
   try {
     const { appDb, authDb } = await getAdminDbs();
-    const [managers, packages, categories, bookings] = await Promise.all([
+    const [
+      managers,
+      packages,
+      categories,
+      bookings,
+      rawPayments,
+      totalCustomers,
+    ] = await Promise.all([
       listManagers(appDb, authDb),
       listAdminPackages(appDb, authDb),
       listCategories(appDb),
       listAdminBookings(appDb, authDb),
+      appDb.collection(PAYMENTS_COLLECTION).find({}).toArray(),
+      authDb
+        .collection("user")
+        .countDocuments({ $or: [{ role: "customer" }, { role: null }] }),
     ]);
+
+    const paymentRecords = rawPayments
+      .map((raw) => asDocument(raw))
+      .filter((record): record is AnyDocument => record !== null);
 
     const monthly = getLastSixMonths();
     const monthIndex = new Map(
@@ -83,7 +118,38 @@ export async function GET() {
     >();
 
     let paidRevenue = 0;
-    let paidBookings = 0;
+    const paidBookingIds = new Set<string>();
+    const paidAmountByBookingId = new Map<string, number>();
+
+    for (const record of paymentRecords) {
+      const amount = readNumber(record, "amount") ?? 0;
+      const status = readString(record, "status");
+
+      if (status && isPaymentStatus(status)) {
+        paymentCounts.set(status, (paymentCounts.get(status) ?? 0) + 1);
+        paymentAmounts.set(status, (paymentAmounts.get(status) ?? 0) + amount);
+      }
+
+      if (status !== "Paid") continue;
+
+      paidRevenue += amount;
+
+      const bookingId = stringifyId(record.bookingId);
+      if (bookingId) {
+        paidBookingIds.add(bookingId);
+        paidAmountByBookingId.set(
+          bookingId,
+          (paidAmountByBookingId.get(bookingId) ?? 0) + amount,
+        );
+      }
+
+      const paidKey = getMonthKey(toIsoString(record.createdAt));
+      const paidIndex = paidKey ? monthIndex.get(paidKey) : undefined;
+      if (paidIndex !== undefined) {
+        monthly[paidIndex].revenue += amount;
+      }
+    }
+
     let awaitingPaymentCount = 0;
     let awaitingPaymentAmount = 0;
 
@@ -92,14 +158,6 @@ export async function GET() {
         booking.status,
         (statusCounts.get(booking.status) ?? 0) + 1,
       );
-      paymentCounts.set(
-        booking.paymentStatus,
-        (paymentCounts.get(booking.paymentStatus) ?? 0) + 1,
-      );
-      paymentAmounts.set(
-        booking.paymentStatus,
-        (paymentAmounts.get(booking.paymentStatus) ?? 0) + booking.totalAmount,
-      );
 
       const createdKey = getMonthKey(booking.createdAt);
       const createdIndex = createdKey ? monthIndex.get(createdKey) : undefined;
@@ -107,17 +165,9 @@ export async function GET() {
         monthly[createdIndex].bookings += 1;
       }
 
-      if (booking.paymentStatus === "Paid") {
-        paidRevenue += booking.totalAmount;
-        paidBookings += 1;
-        const paidKey = getMonthKey(booking.eventDate || booking.createdAt);
-        const paidIndex = paidKey ? monthIndex.get(paidKey) : undefined;
-        if (paidIndex !== undefined) {
-          monthly[paidIndex].revenue += booking.totalAmount;
-        }
-      } else if (
-        booking.paymentStatus === "Unpaid" ||
-        booking.paymentStatus === "Failed"
+      if (
+        booking.status === "Completed" &&
+        AWAITING_PAYMENT_STATUSES.has(booking.paymentStatus)
       ) {
         awaitingPaymentCount += 1;
         awaitingPaymentAmount += booking.totalAmount;
@@ -139,9 +189,7 @@ export async function GET() {
         revenue: 0,
       };
       current.bookings += 1;
-      if (booking.paymentStatus === "Paid") {
-        current.revenue += booking.totalAmount;
-      }
+      current.revenue += paidAmountByBookingId.get(booking._id) ?? 0;
       packageStats.set(key, current);
     }
 
@@ -168,7 +216,7 @@ export async function GET() {
     const data: AdminOverviewData = {
       stats: {
         paidRevenue,
-        paidBookings,
+        paidBookings: paidBookingIds.size,
         totalBookings: bookings.length,
         pendingBookings: statusCounts.get("Pending") ?? 0,
         activeBookings: Array.from(ACTIVE_STATUSES).reduce(
@@ -176,9 +224,7 @@ export async function GET() {
           0,
         ),
         completedBookings: statusCounts.get("Completed") ?? 0,
-        totalCustomers: await authDb
-          .collection("user")
-          .countDocuments({ role: "customer" }),
+        totalCustomers,
         totalManagers: managers.length,
         activeManagers: managers.filter((manager) => manager.isActive).length,
         totalPackages: packages.length,

@@ -57,6 +57,8 @@ export function ManagerBookings() {
 
       const haystack = [
         booking.packageSnapshot?.name ?? "",
+        booking.customerName ?? "",
+        booking.customerEmail ?? "",
         booking.eventType,
         booking.location,
         booking.status,
@@ -236,6 +238,7 @@ export function ManagerBookings() {
               key={booking._id}
               booking={booking}
               showPayment={false}
+              showCustomer
               actions={
                 booking.status === "Pending" ? (
                   <>

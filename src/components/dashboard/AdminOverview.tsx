@@ -314,7 +314,7 @@ export function AdminOverview() {
         emptyMessage="No completed bookings are awaiting payment right now."
       />
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <section className="rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

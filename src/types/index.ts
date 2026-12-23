@@ -91,6 +91,7 @@ export interface ManagerProfile {
   city?: string;
   area?: string;
   website?: string;
+  businessImage?: string;
   role?: string;
 }
 
@@ -138,6 +139,8 @@ export interface Booking {
   status: BookingStatus;
   paymentStatus: PaymentStatus;
   paymentHistory?: PaymentRecord[];
+  customerName?: string;
+  customerEmail?: string;
   createdAt?: string;
   updatedAt?: string;
 }

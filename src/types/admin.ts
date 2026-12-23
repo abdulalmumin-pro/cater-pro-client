@@ -68,6 +68,15 @@ export interface AdminBooking extends Booking {
   managerName?: string;
   managerBusinessName?: string;
   packageName?: string;
+  transactionId?: string;
+  paymentMethod?: string;
+  bookingId?: string;
+}
+
+export interface AdminTransaction extends AdminBooking {
+  transactionId: string;
+  paymentMethod: string;
+  bookingId: string;
 }
 
 export interface AdminOverviewStats {
@@ -144,5 +153,5 @@ export interface AdminBookingsResponse {
 }
 
 export interface AdminTransactionsResponse {
-  data: AdminBooking[];
+  data: AdminTransaction[];
 }

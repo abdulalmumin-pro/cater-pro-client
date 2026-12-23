@@ -2,16 +2,16 @@
 
 CaterPro is a catering marketplace web client where customers discover and book catering packages, managers manage their menus and event bookings, and admins oversee the platform's users, packages, bookings, and payments.
 
-**Live URL:** [Add live deployment URL here](https://your-caterpro-deployment-url.example.com)
+**Live URL:** [https://cater-pro-client-bice.vercel.app](https://cater-pro-client-bice.vercel.app)
 
 ## Key Features
 
 - Public marketing pages including Home, About, Contact (UI-only validated form), and a custom 404 page.
 - Browse, filter, sort, and search catering packages with detailed menu, gallery, caterer, and review views.
 - Email/password and Google authentication with role-based access for customers, managers, and admins.
-- Customer workspace: overview, booking requests and details, package catalog, payment history, and profile.
-- Manager workspace: overview, package creation/editing with image upload, booking requests, confirmed events, payments, and business profile.
-- Admin workspace: overview, manager/customer/package/category management, bookings, and transactions.
+- Customer workspace: overview, booking requests and details (cancel pending, pay completed bookings, submit reviews), package catalog, payment history, and editable profile (name, phone, profile image).
+- Manager workspace: overview, package creation/editing with image upload, booking requests, confirmed events with status workflow, payments, and business profile.
+- Admin workspace: overview, manager/customer/package/category management, bookings (view and filter), transactions, and profile.
 - Full-payment flow through SSLCommerz after an event is completed, with server-side gateway verification and success, failure, and cancellation pages.
 - Real in-app notifications for booking status changes and successful payments, with per-item and mark-all-read controls.
 - AI assistant chat widget grounded in live package data, dashboard charts, toast notifications, loading/error states, and responsive layouts for mobile, tablet, and desktop.
@@ -60,7 +60,7 @@ Create a `.env.local` file in the project root and configure the following varia
 - `NEXT_PUBLIC_API_URL` — base URL of the sibling CaterPro Express API
 - `GOOGLE_CLIENT_ID` — Google OAuth client ID
 - `GOOGLE_CLIENT_SECRET` — Google OAuth client secret
-- `IMGBB_API_KEY` — ImgBB API key for package image uploads
+- `IMGBB_API_KEY` — ImgBB API key for image uploads (package, business, and profile images)
 
 The sibling API server additionally needs `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, and `SSLCOMMERZ_SANDBOX` (default `true`) to enable the online payment flow. Until those are configured, payment initiation returns a clear `503` message instead of marking a booking paid.
 

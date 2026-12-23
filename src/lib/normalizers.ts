@@ -293,9 +293,20 @@ export function normalizeBooking(
     .map((item, index) => normalizePaymentRecord(item, index))
     .filter((item): item is PaymentRecord => item !== null);
 
+  const customerName = getString(record, [
+    "customerName",
+    "customer_name",
+  ]);
+  const customerEmail = getString(record, [
+    "customerEmail",
+    "customer_email",
+  ]);
+
   return {
     _id: id,
     customerId: getString(record, ["customerId"]) ?? "",
+    ...(customerName ? { customerName } : {}),
+    ...(customerEmail ? { customerEmail } : {}),
     managerId: getString(record, ["managerId"]) ?? "",
     ...(getString(record, ["packageId"])
       ? { packageId: getString(record, ["packageId"]) ?? undefined }

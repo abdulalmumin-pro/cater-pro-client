@@ -9,12 +9,12 @@ import {
   CheckCircle2,
   Clock,
   Mail,
-  Phone,
   ShieldCheck,
   UserRound,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
+import { AccountProfileForm } from "@/components/dashboard/AccountProfileForm";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { Button } from "@/components/ui/button";
@@ -77,7 +77,6 @@ export function CustomerProfile() {
   const { data: session, isPending } = useSession();
   const { state: bookingsState, refresh } = useBookings("customer");
   const user = session?.user;
-  const phone = (user as { phone?: string | null } | undefined)?.phone;
   const accountCreatedAt = (
     user as { createdAt?: string | Date } | undefined
   )?.createdAt;
@@ -232,6 +231,8 @@ export function CustomerProfile() {
         )}
       </section>
 
+      <AccountProfileForm />
+
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -245,24 +246,9 @@ export function CustomerProfile() {
 
           <dl className="mt-5 space-y-3 text-sm">
             <div className="flex items-start justify-between gap-4 border-b border-border/70 pb-3">
-              <dt className="text-muted-foreground">Full name</dt>
-              <dd className="text-right font-medium text-foreground">
-                {user?.name ?? "—"}
-              </dd>
-            </div>
-            <div className="flex items-start justify-between gap-4 border-b border-border/70 pb-3">
               <dt className="text-muted-foreground">Email address</dt>
               <dd className="min-w-0 break-all text-right font-medium text-foreground">
                 {user?.email ?? "—"}
-              </dd>
-            </div>
-            <div className="flex items-start justify-between gap-4 border-b border-border/70 pb-3">
-              <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <Phone className="size-3.5" aria-hidden="true" />
-                Phone number
-              </dt>
-              <dd className="text-right font-medium text-foreground">
-                {phone || "Not provided"}
               </dd>
             </div>
             <div className="flex items-start justify-between gap-4 border-b border-border/70 pb-3">
@@ -288,9 +274,8 @@ export function CustomerProfile() {
           </dl>
 
           <p className="mt-5 rounded-xl border border-border bg-background/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
-            Your name, email, phone number, and sign-in method are managed by
-            your CaterPro account. Profile editing endpoints are not available
-            on the server yet.
+            Your email address is tied to your sign-in method. Use the edit
+            form above to update your name, phone number, or profile picture.
           </p>
         </section>
 

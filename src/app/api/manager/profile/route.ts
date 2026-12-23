@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   MongoClient,
+  ObjectId,
   type Db,
   type Document,
   type Filter,
@@ -45,7 +46,7 @@ function jsonError(
   );
 }
 
-async function getAppDb(): Promise<Db> {
+async function getMongoClient(): Promise<MongoClient> {
   const globalStore = globalThis as ProfileMongoGlobal;
 
   if (!globalStore.__caterproManagerProfileMongo) {
@@ -63,9 +64,19 @@ async function getAppDb(): Promise<Db> {
       });
   }
 
-  const client = await globalStore.__caterproManagerProfileMongo;
+  return globalStore.__caterproManagerProfileMongo;
+}
+
+async function getAppDb(): Promise<Db> {
+  const client = await getMongoClient();
   const appDbName = process.env.MONGODB_APP_DB?.trim();
   return client.db(appDbName || undefined);
+}
+
+async function getAuthDb(): Promise<Db> {
+  const client = await getMongoClient();
+  const authDbName = process.env.MONGODB_DB?.trim();
+  return client.db(authDbName || undefined);
 }
 
 async function getManagerSession(): Promise<
@@ -144,6 +155,7 @@ function serializeProfile(
     city: readString(record, "city"),
     area: readString(record, "area"),
     website: readString(record, "website"),
+    businessImage: readString(record, "businessImage"),
     role: "manager",
   };
 }
@@ -184,6 +196,14 @@ const profileUpdateSchema = z
         (value) => !value || isValidHttpUrl(value),
         "Enter a valid http(s) image URL",
       ),
+    businessImage: z
+      .string()
+      .trim()
+      .max(2048, "Business image URL must be at most 2048 characters")
+      .refine(
+        (value) => !value || isValidHttpUrl(value),
+        "Enter a valid http(s) image URL",
+      ),
     businessDescription: z
       .string()
       .trim()
@@ -209,9 +229,13 @@ async function findManagerRecord(
   db: Db,
   userId: string,
 ): Promise<Document | null> {
-  const query = {
-    $or: [{ userId }, { _id: userId }, { id: userId }],
-  } as unknown as Filter<Document>;
+  const conditions: Document[] = [{ userId }, { _id: userId }, { id: userId }];
+  if (ObjectId.isValid(userId)) {
+    const objectId = new ObjectId(userId);
+    conditions.push({ _id: objectId }, { userId: objectId });
+  }
+
+  const query = { $or: conditions } as unknown as Filter<Document>;
 
   return db.collection(MANAGERS_COLLECTION).findOne(query);
 }
@@ -272,11 +296,31 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const db = await getAppDb();
+    const [db, authDb] = await Promise.all([getAppDb(), getAuthDb()]);
     const collection = db.collection(MANAGERS_COLLECTION);
     const { session } = authResult;
     const now = new Date();
     const existing = await findManagerRecord(db, session.userId);
+
+    const baseUpdates: Record<string, unknown> = {};
+    if (updates.name !== undefined) baseUpdates.name = updates.name;
+    if (updates.phone !== undefined) baseUpdates.phone = updates.phone;
+    if (updates.image !== undefined) baseUpdates.image = updates.image;
+
+    if (Object.keys(baseUpdates).length > 0) {
+      const userConditions: Document[] = [
+        { _id: session.userId },
+        { id: session.userId },
+      ];
+      if (ObjectId.isValid(session.userId)) {
+        userConditions.push({ _id: new ObjectId(session.userId) });
+      }
+
+      await authDb.collection("user").updateOne(
+        { $or: userConditions } as Filter<Document>,
+        { $set: { ...baseUpdates, updatedAt: now } },
+      );
+    }
 
     if (existing) {
       await collection.updateOne(

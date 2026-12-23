@@ -255,7 +255,13 @@ export async function DELETE(
     const hasBookings = await appDb
       .collection(BOOKINGS_COLLECTION)
       .findOne(
-        { $or: [{ packageId: packageObjectId }, { package: packageObjectId }] },
+        {
+          $or: [
+            { packageId: packageObjectId },
+            { package: packageObjectId },
+            { "packageSnapshot.packageId": packageObjectId },
+          ],
+        },
         { projection: { _id: 1 } },
       );
 

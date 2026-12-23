@@ -7,6 +7,7 @@ import {
   jsonError,
   MANAGERS_COLLECTION,
   requireAdmin,
+  stringifyId,
   USERS_COLLECTION,
 } from "@/lib/admin-server";
 
@@ -56,11 +57,29 @@ export async function PATCH(
       return jsonError("Customer account not found.", 404);
     }
 
+    const userId = stringifyId(user._id);
+    const actorRecord = await authDb
+      .collection(USERS_COLLECTION)
+      .findOne(idLookupFilter(authResult.user.id));
+    const actorCanonicalId =
+      stringifyId(actorRecord?._id) || authResult.user.id;
+
+    if (
+      userId === authResult.user.id ||
+      userId === actorCanonicalId ||
+      userId === stringifyId(user.id)
+    ) {
+      return jsonError(
+        "You cannot change the role of your own admin account.",
+        400,
+      );
+    }
+
     const now = new Date();
     const role = parsed.data.role;
 
     await authDb.collection(USERS_COLLECTION).updateOne(
-      idLookupFilter(String(user._id)),
+      idLookupFilter(userId),
       {
         $set: {
           role,
@@ -68,8 +87,6 @@ export async function PATCH(
         },
       },
     );
-
-    const userId = String(user._id);
     const managers = appDb.collection(MANAGERS_COLLECTION);
     const existingProfile = await managers.findOne({
       $or: [{ userId }, { id: userId }],

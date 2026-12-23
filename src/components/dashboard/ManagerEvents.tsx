@@ -74,6 +74,8 @@ export function ManagerEvents() {
 
       const haystack = [
         booking.packageSnapshot?.name ?? "",
+        booking.customerName ?? "",
+        booking.customerEmail ?? "",
         booking.eventType,
         booking.location,
         booking.status,
@@ -281,6 +283,7 @@ export function ManagerEvents() {
               <BookingListItem
                 key={booking._id}
                 booking={booking}
+                showCustomer
                 actions={
                   eventStatus ? (
                     nextStatus ? (

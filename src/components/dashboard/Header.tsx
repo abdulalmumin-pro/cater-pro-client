@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -164,53 +164,47 @@ export function Header({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notificationsStatus, setNotificationsStatus] =
-    useState<NotificationsStatus>("idle");
+    useState<NotificationsStatus>("loading");
   const [notificationsError, setNotificationsError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const menuAreaRef = useRef<HTMLDivElement>(null);
 
-  const unreadCount = notifications.filter((item) => !item.read).length;
   const userId = user?.id;
+  const unreadCount = userId
+    ? notifications.filter((item) => !item.read).length
+    : 0;
 
-  const loadNotifications = useCallback(async () => {
+  useEffect(() => {
     if (!userId) return;
 
-    setNotificationsStatus("loading");
-    setNotificationsError("");
+    let active = true;
 
-    try {
-      const payload = await api.get<unknown>("/notifications", {
-        cache: "no-store",
+    api
+      .get<unknown>("/notifications", { cache: "no-store" })
+      .then((payload) => {
+        if (!active) return;
+        const items = extractApiList(payload)
+          .map((item, index) => normalizeNotification(item, index))
+          .filter((item): item is NotificationItem => item !== null);
+
+        setNotifications(items);
+        setNotificationsError("");
+        setNotificationsStatus("success");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setNotificationsStatus("error");
+        setNotificationsError(
+          getApiErrorMessage(error, "Unable to load notifications."),
+        );
       });
-      const items = extractApiList(payload)
-        .map((item, index) => normalizeNotification(item, index))
-        .filter((item): item is NotificationItem => item !== null);
 
-      setNotifications(items);
-      setNotificationsStatus("success");
-    } catch (error) {
-      setNotificationsStatus("error");
-      setNotificationsError(
-        getApiErrorMessage(error, "Unable to load notifications."),
-      );
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    if (!userId) {
-      setNotifications([]);
-      setNotificationsStatus("idle");
-      return;
-    }
-
-    void loadNotifications();
-  }, [userId, loadNotifications]);
-
-  useEffect(() => {
-    if (openMenu !== "notifications" || !userId) return;
-    void loadNotifications();
-  }, [openMenu, userId, loadNotifications]);
+    return () => {
+      active = false;
+    };
+  }, [userId, refreshKey]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -233,7 +227,19 @@ export function Header({
   }, [openMenu]);
 
   function toggleMenu(menu: Exclude<OpenMenu, null>) {
-    setOpenMenu((current) => (current === menu ? null : menu));
+    setOpenMenu((current) => {
+      const next = current === menu ? null : menu;
+      if (next === "notifications") {
+        setRefreshKey((key) => key + 1);
+      }
+      return next;
+    });
+  }
+
+  function retryNotifications() {
+    setNotificationsStatus("loading");
+    setNotificationsError("");
+    setRefreshKey((key) => key + 1);
   }
 
   async function markNotificationRead(id: string) {
@@ -420,7 +426,7 @@ export function Header({
                   </p>
                   <button
                     type="button"
-                    onClick={() => void loadNotifications()}
+                    onClick={retryNotifications}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                   >
                     <RotateCcw className="size-3.5" aria-hidden="true" />
